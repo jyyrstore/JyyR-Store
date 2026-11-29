@@ -193,9 +193,65 @@ test('BuatQris sends form-urlencoded request and stores total_amount',async()=>{
       'https://jyyrsh.my.id/api/payment/webhook'
     );
     assert.equal(result.reference,'BQ-UNIT-001');
+    assert.equal(result.raw.amount,1000);
     assert.equal(result.raw.totalAmount,1017);
     assert.equal(result.raw.isTest,true);
     assert.equal(result.paymentUrl,'https://pay.example.test/BQ-UNIT-001');
+  }finally{
+    global.fetch=originalFetch;
+  }
+});
+
+test('BuatQris keeps requested amount, buyer total, and settlement fields distinct',async()=>{
+  const {BuatQrisProvider}=require('../../src/config/payment');
+  const originalFetch=global.fetch;
+  let form;
+  global.fetch=async(_url,options)=>{
+    form=new URLSearchParams(options.body);
+    return {ok:true,status:200,json:async()=>({success:true,data:{
+      transaction_id:'BQ-ACCEPTANCE-1404',amount:1404,total_amount:1704,
+      admin_fee:300,credit_amount:1104,payment_url:'https://pay.example.test/acceptance'
+    }})};
+  };
+  try{
+    const provider=new BuatQrisProvider({BUATQRIS_ACCOUNT_ID:'account-test',
+      BUATQRIS_SECRET_TOKEN:'unit-test-secret-token-long-enough-123',BUATQRIS_FEE_BY:'buyer'});
+    const result=await provider.createPayment({amount:1404,testMode:true});
+    assert.equal(form.get('amount'),'1404');
+    assert.equal(form.get('fee_by'),'buyer');
+    assert.equal(result.raw.amount,1404);
+    assert.equal(result.raw.totalAmount,1704);
+    assert.equal(result.raw.totalAmount-result.raw.amount,300);
+    assert.equal(result.raw.admin_fee,300);
+    // credit_amount is settlement metadata, not the amount the customer paid.
+    assert.equal(result.raw.credit_amount,1104);
+  }finally{global.fetch=originalFetch;}
+});
+
+test('BuatQris rejects missing, invalid, lower, or mismatched returned amounts',async()=>{
+  const {BuatQrisProvider}=require('../../src/config/payment');
+  const originalFetch=global.fetch;
+  const baseEnv={
+    BUATQRIS_ACCOUNT_ID:'account-test',
+    BUATQRIS_SECRET_TOKEN:'unit-test-secret-token-long-enough-123',
+    BUATQRIS_FEE_BY:'buyer'
+  };
+
+  try{
+    for(const data of [
+      {transaction_id:'BQ-MISSING-TOTAL',amount:1000},
+      {transaction_id:'BQ-INVALID-TOTAL',amount:1000,total_amount:'NaN'},
+      {transaction_id:'BQ-LOWER-TOTAL',amount:1000,total_amount:999},
+      {transaction_id:'BQ-MISMATCH-AMOUNT',amount:999,total_amount:1017}
+    ]){
+      global.fetch=async()=>({ok:true,status:200,json:async()=>({success:true,data:{
+        ...data,payment_url:'https://pay.example.test/transaction'
+      }})});
+      await assert.rejects(
+        new BuatQrisProvider(baseEnv).createPayment({amount:1000,testMode:true}),
+        {code:'BUATQRIS_INVALID_RESPONSE'}
+      );
+    }
   }finally{
     global.fetch=originalFetch;
   }
@@ -237,11 +293,36 @@ test('BuatQris maps success, expired, failed and the buyer total',()=>{
   });
 
   assert.equal(success.reference,'BQ-UNIT-003');
-  assert.equal(success.amount,1017);
+  assert.equal(success.amount,1000);
+  assert.equal(success.totalAmount,1017);
   assert.equal(success.status,'SUCCESS');
   assert.equal(success.isTest,true);
   assert.equal(expired.status,'EXPIRED');
   assert.equal(failed.status,'FAILED');
+});
+
+test('BuatQris webhook requires both the stored base amount and actual total snapshot',()=>{
+  const {validateBuatQrisWebhookAmounts}=require('../../src/services/payment/payment.service');
+  const payment={amount:1000,raw_reference:{totalAmount:1017}};
+  assert.doesNotThrow(()=>validateBuatQrisWebhookAmounts(payment,{amount:1000,totalAmount:1017}));
+  assert.throws(()=>validateBuatQrisWebhookAmounts(payment,{amount:999,totalAmount:1017}),{code:'PAYMENT_AMOUNT_MISMATCH'});
+  assert.throws(()=>validateBuatQrisWebhookAmounts(payment,{amount:1000,totalAmount:1016}),{code:'PAYMENT_AMOUNT_MISMATCH'});
+  assert.throws(()=>validateBuatQrisWebhookAmounts(payment,{amount:1000,totalAmount:1018}),{code:'PAYMENT_AMOUNT_MISMATCH'});
+});
+
+test('BuatQris settlement snapshot keeps customer total, admin fee, and credit separate',()=>{
+  const {buildBuatQrisSettlementSnapshot}=require('../../src/services/payment/payment.service');
+  const settlement=buildBuatQrisSettlementSnapshot({
+    reference:'BQ-SETTLEMENT-1',amount:1404,totalAmount:1704,paidAt:'2026-11-29T01:00:00Z',
+    metadata:{admin_fee:200,credit_amount:1204}
+  },'PAID');
+  assert.equal(settlement.amount,1404);
+  assert.equal(settlement.total_amount,1704);
+  assert.equal(settlement.qris_fee,300);
+  assert.equal(settlement.admin_fee,200);
+  assert.equal(settlement.credit_amount,1204);
+  assert.notEqual(settlement.credit_amount,settlement.amount);
+  assert.throws(()=>buildBuatQrisSettlementSnapshot({amount:1404,totalAmount:1403}),{code:'PAYMENT_AMOUNT_MISMATCH'});
 });
 
 test('BuatQris event identity is stable for repeated webhook deliveries',()=>{

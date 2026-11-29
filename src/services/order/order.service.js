@@ -8,6 +8,7 @@ const { idr }=require('../../utils/currency');
 const { badRequest, notFound }=require('../../utils/error');
 const { normalizeStoredContact }=require('../../utils/recipient-contact');
 const { sendOrderPaidEmail }=require('../email/order-notification.service');
+const telegramOrderNotification=require('../telegram/order-notification.service');
 function orderNumber(){ const d=new Date(); const part=d.toISOString().slice(0,10).replace(/-/g,''); return `JYR-${part}-${randomId().slice(-6).toUpperCase()}`; }
 
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -436,7 +437,8 @@ async function createWalletOrder(
 
     return {
       order,
-      directBuyNow
+      directBuyNow,
+      items
     };
   });
   }catch(error){
@@ -452,6 +454,10 @@ async function createWalletOrder(
         error?.message||String(error)
       );
     });
+  }
+
+  if(!result?.duplicate){
+    await telegramOrderNotification.notifyCreatedOrder(result,result.items||[]).catch(()=>false);
   }
 
   return result;
@@ -491,8 +497,9 @@ async function createGatewayOrder(
   const directVariantId=normalizeBuyNowVariantId(buyNowVariantId);
   if(directVariantId&&!directProductId) throw badRequest('INVALID_PRODUCT_VARIANT','Variasi membutuhkan produk yang dipilih.');
 
+  let created;
   try{
-    return await withTransaction(async(client)=>{
+    created=await withTransaction(async(client)=>{
     let items;
     let contact;
 
@@ -700,6 +707,11 @@ async function createGatewayOrder(
     if(concurrent)return {order:concurrent,duplicate:true};
     throw error;
   }
+
+  if(!created?.duplicate){
+    await telegramOrderNotification.notifyCreatedOrder(created,created.items||[]).catch(()=>false);
+  }
+  return created;
 }
 
 async function ownerUpdateStatus(ownerId,orderId,status){

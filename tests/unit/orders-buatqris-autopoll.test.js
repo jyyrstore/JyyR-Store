@@ -146,7 +146,7 @@ test('Dwigital sidecar orders appear in customer order history and cards',()=>{
     'views/pages/dashboard.ejs'
   ]){
     const view=fs.readFileSync(path.join(root,file),'utf8');
-    assert.match(view,/o\.is_dwigital\s*\?/);
+    assert.match(view,/o\.is_dwigital\s*\|\|\s*o\.is_sprintpedia\)?\s*\?/);
   }
 });
 

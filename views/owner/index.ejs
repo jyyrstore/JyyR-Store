@@ -203,6 +203,9 @@
         </div>
 
       <% } else if(ownerSection==='provider-products'){ %>
+        <% if(providerType==='sprintpedia'){ %>
+          <%- include('provider-products-sprintpedia') %>
+        <% } else { %>
         <div class="stack-form">
           <div class="toolbar panel">
             <form
@@ -866,6 +869,7 @@
             <% } %>
           </section>
         </div>
+        <% } %>
 
       <% } else if(ownerSection==='products'){ %>
         <div class="toolbar panel">
@@ -1551,6 +1555,8 @@
         <div class="panel owner-storage-panel"><div class="owner-storage-item"><span>Public Assets</span><strong><%= storage?.publicBucket||'—' %></strong></div><div class="owner-storage-item"><span>Private Products</span><strong><%= storage?.privateBucket||'—' %></strong></div><div class="owner-storage-item"><span>User Uploads</span><strong><%= storage?.userBucket||'—' %></strong></div><div class="owner-storage-item"><span>Storage Security</span><p class="muted">Premium content tetap private dan diakses melalui authorization server-side + signed URL.</p></div></div>
       <% } else if(ownerSection==='system'){ %>
         <div class="panel owner-system-summary"><div class="owner-system-summary-grid"><div class="owner-system-item"><span>Runtime</span><strong><%= system?.node||'—' %></strong></div><div class="owner-system-item"><span>Lingkungan</span><strong><%= system?.environment||'—' %></strong></div><div class="owner-system-item"><span>Uptime</span><strong><%= system?.uptime?Math.round(system.uptime)+'s':'—' %></strong></div><div class="owner-system-item"><span>Konfigurasi</span><strong><%= system?.configured?'dibaca oleh server':'Konfigurasi belum lengkap.' %></strong></div></div></div>
+      <% } else if(ownerSection==='sprintpedia-finance'){ %>
+        <%- include('sprintpedia-finance') %>
       <% } else if(ownerSection==='settings'){ %>
         <div class="panel"><div class="section-header"><div><h2>Settings</h2><p class="muted">Secret payment/email/session tidak disimpan melalui halaman ini.</p></div></div><div class="settings-grid"><% const groups={'General':[],'Brand':[],'Store':[],'Payment':[],'Authentication':[],'Storage':[],'Email':[],'Notifications':[],'Maintenance':[],'Social Media':[],'System':[]}; (items||[]).forEach(s=>{const key=groups[s.category]?s.category:'System';groups[key].push(s)}); Object.entries(groups).forEach(([group,rows])=>{if(!rows.length)return;%><section class="settings-group"><h3><%= group %></h3><% rows.forEach(s=>{ %><div class="setting-row"><div><strong><%= s.key %></strong><small class="muted"><%= JSON.stringify(s.value_json) %></small></div><span class="status-badge"><%= s.is_public?'PUBLIC':'SERVER' %></span></div><% }) %></section><% }) %></div></div>
       <% } else if(ownerSection==='activity'||ownerSection==='login-history'||ownerSection==='reports'){ %>

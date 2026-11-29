@@ -215,4 +215,26 @@
     </section>
   <% } %>
 
+  <% if((sprintpediaCatalog||[]).length){ %>
+    <section class="store-provider-catalog store-sprintpedia-catalog<%= currentUser?' has-bottom-nav':'' %>" aria-labelledby="sprintpedia-catalog-title">
+      <div class="page-header">
+        <div><h2 id="sprintpedia-catalog-title" class="page-title-with-icon"><%- icon('shop-twotone','icon page-title-icon') %><span>SSM PANEL</span></h2><p>Pilih platform dan layanan yang tersedia.</p></div>
+      </div>
+      <% const platformIcons={
+        'sprintpedia-platform-facebook':'user',
+        'sprintpedia-platform-spotify':'music',
+        'sprintpedia-platform-shopee':'shop-twotone'
+      }; %>
+      <nav class="store-sprintpedia-platform-grid" aria-label="Pilih platform SSM Panel">
+        <% sprintpediaCatalog.forEach(platform=>{ %>
+          <a class="store-sprintpedia-platform-card" href="/store/sprintpedia/<%= encodeURIComponent(platform.category_key) %>" aria-label="Pilih layanan <%= platform.name %>">
+            <span class="store-sprintpedia-platform-icon" aria-hidden="true"><%- icon(platformIcons[platform.category_key]||platform.icon_key||'category-management') %></span>
+            <span class="store-sprintpedia-platform-name"><%= platform.name %></span>
+            <span class="store-sprintpedia-platform-arrow" aria-hidden="true">›</span>
+          </a>
+        <% }) %>
+      </nav>
+    </section>
+  <% } %>
+
 </section>

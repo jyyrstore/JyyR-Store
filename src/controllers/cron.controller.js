@@ -428,6 +428,59 @@ async function expire(req, res) {
     dwigitalCatalog={status:'failed'};
   }
 
+  let sprintpediaCatalog;
+
+  try{
+    const {runSprintpediaCatalogSync}=require('../jobs/sprintpedia-catalog-sync.job');
+    sprintpediaCatalog=await runSprintpediaCatalogSync();
+  }catch(error){
+    log('warn','sprintpedia_catalog_sync_failed',{
+      code:String(error?.code||'SPRINTPEDIA_SYNC_FAILED').slice(0,64)
+    });
+    sprintpediaCatalog={status:'failed'};
+  }
+
+  let sprintpediaOrders={scanned:0,updated:0,unknown:0,errors:0,staleRecovery:{scanned:0,ambiguous:0,requeuedBeforeSubmission:0},submission:{scanned:0,submitted:0,deferred:0}};
+  try{
+    const env=loadEnv();
+    if(env.SPRINTPEDIA_SECRET_KEY&&env.SPRINTPEDIA_API_KEY&&env.SPRINTPEDIA_REQUEST_CONTENT_TYPE){
+      const {createSprintpediaClient}=require('../services/sprintpedia/sprintpedia.service');
+      const orderService=require('../services/sprintpedia/order.service');
+      const repository=require('../repositories/sprintpedia-orders.repository');
+      const provider=createSprintpediaClient({
+          secretKey:env.SPRINTPEDIA_SECRET_KEY,
+          apiKey:env.SPRINTPEDIA_API_KEY,
+          contentType:env.SPRINTPEDIA_REQUEST_CONTENT_TYPE,
+          orderRequestVerified:env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED,
+          orderChargeVerified:env.SPRINTPEDIA_ORDER_CHARGE_VERIFIED,
+          orderSubmissionEnabled:env.SPRINTPEDIA_ORDER_SUBMISSION_ENABLED
+      });
+      const stages={
+        staleRecovery:()=>orderService.recoverStaleSupplierSubmissions({repository,limit:25}),
+        statuses:()=>orderService.pollSupplierStatuses({repository,provider,limit:100}),
+        submission:()=>orderService.reconcilePaidSupplierOrders({repository,provider,limit:25}),
+        pendingBalance:()=>orderService.reconcilePaidPendingBalanceOrders({repository,provider,limit:25})
+      };
+      for(const [stage,run] of Object.entries(stages)){
+        try{
+          const result=await run();
+          if(stage==='statuses')sprintpediaOrders={...sprintpediaOrders,...result};
+          else sprintpediaOrders[stage]=result;
+        }catch(error){
+          sprintpediaOrders.errors++;
+          log('warn',`sprintpedia_${stage}_failed`,{
+            code:String(error?.code||`SPRINTPEDIA_${stage.toUpperCase()}_FAILED`).slice(0,96)
+          });
+        }
+      }
+    }
+  }catch(error){
+    log('warn','sprintpedia_status_poll_failed',{
+      code:String(error?.code||'SPRINTPEDIA_STATUS_POLL_FAILED').slice(0,96)
+    });
+    sprintpediaOrders.errors=1;
+  }
+
   return res.json({
     success: true,
     paymentReconciliation,
@@ -436,6 +489,8 @@ async function expire(req, res) {
     deposits,
     productUploads,
     dwigitalCatalog,
+    sprintpediaCatalog,
+    sprintpediaOrders,
     dwigitalOrders,
     requestId: req.id
   });

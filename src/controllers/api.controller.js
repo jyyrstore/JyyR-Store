@@ -324,6 +324,14 @@ const orderController={
      });
    }
 
+   const sprintpediaOrder=await require('../services/sprintpedia/order.service')
+     .getSupplierOrderForUser({orderId:req.params.id,userId:req.user.id});
+   if(sprintpediaOrder){
+     const storedPayment=await require('../repositories/payments.repository')
+       .findLatestForOrderForUser(req.params.id,req.user.id);
+     return ok(res,{...o,items:[],sprintpedia:sprintpediaOrder,payment:storedPayment});
+   }
+
    if(!['PAID','PROCESSING','COMPLETED'].includes(String(o.status||'').trim().toUpperCase())){
      throw Object.assign(new Error('Order detail is only available for confirmed orders.'),{status:403,code:'ORDER_DETAIL_LOCKED',expose:true});
    }
@@ -468,6 +476,40 @@ const dwigitalOrderController={
      },
      created.duplicate?200:201
    );
+ }
+};
+
+const sprintpediaOrderController={
+ quote:async(req,res)=>{
+   const serviceId=String(req.query.serviceId||'');
+   const quantity=Number(req.query.quantity);
+   if(!/^\d{1,24}$/.test(serviceId)||!Number.isSafeInteger(quantity)||quantity<1){
+     throw Object.assign(new Error('Parameter harga Sprintpedia tidak valid.'),{status:400,code:'SPRINTPEDIA_PRICE_INPUT_INVALID',expose:true});
+   }
+   const service=await require('../repositories/sprintpedia-catalog.repository')
+     .findVisibleService(serviceId);
+   const quote=require('../services/sprintpedia/order.service')
+     .getSprintpediaPriceQuote(service,quantity);
+   return ok(res,quote);
+ },
+ create:async(req,res)=>{
+   const env=loadEnv();
+   const returnUrl=safeSameOriginUrl(req.body.returnUrl,'/orders',env.APP_ALLOWED_URLS);
+   const purchase=require('../services/sprintpedia/order.service')
+     .createSprintpediaPurchaseService();
+   const created=await purchase.createOrder({
+     ...req.body,
+     userId:req.user.id,
+     returnUrl:(()=>{
+       try{
+         const url=new URL(returnUrl);
+         url.pathname='/orders';
+         url.search='';
+         return url.toString();
+       }catch{return returnUrl;}
+     })()
+   });
+   return ok(res,created,created.duplicate?200:201);
  }
 };
 
@@ -643,6 +685,18 @@ async function recordOwnerAudit(req,payload){
   }
 }
 
+function createSprintpediaFinancialProvider(){
+  const env=loadEnv();
+  return require('../services/sprintpedia/sprintpedia.service').createSprintpediaClient({
+    secretKey:env.SPRINTPEDIA_SECRET_KEY,
+    apiKey:env.SPRINTPEDIA_API_KEY,
+    contentType:env.SPRINTPEDIA_REQUEST_CONTENT_TYPE,
+    orderRequestVerified:env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED,
+    orderChargeVerified:env.SPRINTPEDIA_ORDER_CHARGE_VERIFIED,
+    orderSubmissionEnabled:env.SPRINTPEDIA_ORDER_SUBMISSION_ENABLED
+  });
+}
+
 function normalizeCategoryWriteError(error){
   if(
     error?.code==='23505' &&
@@ -675,7 +729,95 @@ const ownerController={
  analytics:async(req,res)=>ok(res,await analytics.period(req.query.period||'30d',req.query.from,req.query.to)),
  topOrders:async(req,res)=>ok(res,(await analytics.period(req.query.period||'30d',req.query.from,req.query.to)).top),
 
+ sprintpediaFinancial:async(req,res)=>ok(res,await require('../repositories/sprintpedia-financial.repository').listOwnerFinancialData()),
+ sprintpediaTopUpPrepare:async(req,res)=>{
+   const repo=require('../repositories/sprintpedia-financial.repository');
+   const result=await require('../services/sprintpedia/financial-reconciliation.service')
+     .prepareManualSprintpediaTopUp({input:req.body,actorUserId:req.user.id,provider:createSprintpediaFinancialProvider(),repository:repo});
+   if(!result.duplicate)await recordOwnerAudit(req,{action:'SPRINTPEDIA_TOPUP_PREPARED',entityType:'sprintpedia_capital',entityId:result.id,
+     metadata:{expectedAmount:Number(result.expected_amount),balanceBefore:Number(result.balance_before),verificationStatus:result.verification_status}});
+   return ok(res,result,result.duplicate?200:201);
+ },
+ sprintpediaTopUpConfirm:async(req,res)=>{
+   const repo=require('../repositories/sprintpedia-financial.repository');
+   const result=await require('../services/sprintpedia/financial-reconciliation.service')
+     .confirmManualSprintpediaTopUp({id:req.params.id,input:req.body,actorUserId:req.user.id,
+       provider:createSprintpediaFinancialProvider(),repository:repo,telegram:require('../services/telegram/order-notification.service')});
+   if(!result.duplicate)await recordOwnerAudit(req,{action:'SPRINTPEDIA_TOPUP_CONFIRMED',entityType:'sprintpedia_capital',entityId:result.id,
+     metadata:{providerReference:result.provider_reference,amount:Number(result.observed_change),verificationStatus:result.verification_status}});
+   let queue=null;
+   if(!result.duplicate){
+     const provider=createSprintpediaFinancialProvider();
+     if(provider.orderSubmissionEnabled===true){
+       queue=await require('../services/sprintpedia/order.service')
+         .reconcilePaidPendingBalanceOrders({repository:require('../repositories/sprintpedia-orders.repository'),provider,limit:1})
+         .catch(error=>({errors:1,code:String(error?.code||'SPRINTPEDIA_RECONCILIATION_FAILED').slice(0,96)}));
+     }
+   }
+   return ok(res,{topup:result,queue});
+ },
+ sprintpediaBalanceReconcile:async(req,res)=>{
+   const provider=createSprintpediaFinancialProvider();
+   const profile=await provider.getProfile();
+   const result=await require('../repositories/sprintpedia-financial.repository').recordSupplierBalanceReconciliation({
+     actorUserId:req.user.id,observedBalance:profile.balance,...req.body
+   });
+   await recordOwnerAudit(req,{action:'SPRINTPEDIA_BALANCE_RECONCILED',entityType:'sprintpedia_capital',entityId:result.id,
+     metadata:{observedBalance:profile.balance,evidenceReference:result.evidence_reference}});
+   return ok(res,result);
+ },
+ sprintpediaSupplierDebitReconcile:async(req,res)=>{
+   const provider=createSprintpediaFinancialProvider();
+   const profile=await provider.getProfile();
+   const repo=require('../repositories/sprintpedia-financial.repository');
+   const result=await repo.reconcileSupplierDebit({orderId:req.params.id,actorUserId:req.user.id,
+     observedBalanceNow:profile.balance,...req.body});
+   if(result.reconciled!==false){
+     await recordOwnerAudit(req,{action:'SPRINTPEDIA_SUPPLIER_DEBIT_RECONCILED',entityType:'sprintpedia_order',entityId:req.params.id,
+       metadata:{verifiedSupplierDebit:Number(result.verified_supplier_debit),evidenceReference:result.evidence_reference}});
+   }
+   let queue=null;
+   if(result.reconciled!==false&&provider.orderSubmissionEnabled===true){
+     queue=await require('../services/sprintpedia/order.service')
+       .reconcilePaidPendingBalanceOrders({repository:require('../repositories/sprintpedia-orders.repository'),provider,limit:1})
+       .catch(error=>({errors:1,code:String(error?.code||'SPRINTPEDIA_RECONCILIATION_FAILED').slice(0,96)}));
+   }
+   return ok(res,{reconciliation:result,queue});
+ },
+ sprintpediaUnknownReconcile:async(req,res)=>{
+   const repo=require('../repositories/sprintpedia-financial.repository');
+   const result=await require('../services/sprintpedia/financial-reconciliation.service')
+     .reconcileAmbiguousSupplierSubmission({orderId:req.params.id,input:req.body,actorUserId:req.user.id,
+       provider:createSprintpediaFinancialProvider(),repository:repo,telegram:require('../services/telegram/order-notification.service')});
+   await recordOwnerAudit(req,{action:'SPRINTPEDIA_UNKNOWN_SUBMISSION_RECONCILED',entityType:'sprintpedia_order',entityId:req.params.id,
+     metadata:{supplierOrderId:result.supplier_order_id,status:result.supplier_status,evidenceReference:req.body.evidenceReference}});
+   return ok(res,result);
+ },
+ sprintpediaProfitReconcile:async(req,res)=>{
+   const result=await require('../repositories/sprintpedia-financial.repository').recordOwnerProfitReconciliation({
+     orderId:req.params.id,actorUserId:req.user.id,...req.body
+   });
+   if(!result.duplicate)await recordOwnerAudit(req,{action:'SPRINTPEDIA_FINANCIAL_RECONCILIATION',entityType:'sprintpedia_order',entityId:req.params.id,
+     metadata:{profitStatus:result.profit_status,realizedProfit:result.realized_profit===null?null:Number(result.realized_profit)}});
+   if(!result.duplicate&&result.profit_status==='WITHDRAWABLE'){
+     await require('../services/telegram/order-notification.service')
+       .notifySprintpediaFinancialEvent({event:'profit_confirmed',orderNumber:result.order_number,amount:Number(result.realized_profit)}).catch(()=>false);
+   }
+   return ok(res,result);
+ },
+
  providerProductSave:async(req,res)=>{
+  if(req.params.type==='sprintpedia'){
+   const repo=require('../repositories/sprintpedia-catalog.repository');
+   const saved=await repo.saveOwnerProduct(req.params.productId,req.body);
+   await recordOwnerAudit(req,{
+    action:'SAVE_SPRINTPEDIA_DISPLAY_PRODUCT',
+    entityType:'sprintpedia_display_product',
+    entityId:null,
+    metadata:{categoryKey:req.params.productId,isVisible:saved.isActive,variantCount:saved.variantCount}
+   });
+   return ok(res,saved);
+  }
   const repo=require('../repositories/dwigital-display.repository');
   const previous=await repo.findProviderProduct(
     req.params.type,
@@ -730,6 +872,20 @@ const ownerController={
   return ok(res,saved);
  },
  providerCategorySave:async(req,res)=>{
+  if(req.body.catalogType==='sprintpedia'){
+   const saved=await require('../repositories/sprintpedia-catalog.repository')
+    .updateDisplayCategory(req.params.categoryKey,{
+      name:req.body.name,iconKey:req.body.iconKey,sortOrder:req.body.sortOrder,
+      isActive:req.body.isActive,platformKey:req.body.platformKey
+    });
+   await recordOwnerAudit(req,{
+    action:'SAVE_SPRINTPEDIA_DISPLAY_CATEGORY',
+    entityType:'sprintpedia_display_category',
+    entityId:null,
+    metadata:{categoryKey:req.params.categoryKey,isActive:saved.is_active,platformKey:saved.platform_key}
+   });
+   return ok(res,saved);
+  }
   const saved=await require('../repositories/dwigital-display.repository')
     .updateCategory(req.params.categoryKey,{
       name:req.body.name,
@@ -1471,7 +1627,7 @@ function providerUploadIdentity(req){
   const type=String(req.params.type||'');
   const productId=String(req.params.productId||'');
 
-  if(!['digital','game'].includes(type)){
+  if(!['digital','game','sprintpedia'].includes(type)){
     throw providerUploadError(
       'INVALID_DWIGITAL_PROVIDER_TYPE',
       'Tipe provider tidak didukung.'
@@ -1490,8 +1646,12 @@ function providerUploadIdentity(req){
 
 async function ownerProviderUploadInit(req,res){
   const {type,productId}=providerUploadIdentity(req);
-  const repo=require('../repositories/dwigital-display.repository');
-  const current=await repo.findProviderProduct(type,productId);
+  const repo=type==='sprintpedia'
+    ?require('../repositories/sprintpedia-catalog.repository')
+    :require('../repositories/dwigital-display.repository');
+  const current=type==='sprintpedia'
+    ?await repo.findOwnerProduct(productId)
+    :await repo.findProviderProduct(type,productId);
 
   if(!current){
     throw providerUploadError(
@@ -1514,7 +1674,7 @@ async function ownerProviderUploadInit(req,res){
 
   if(
     contentType==='VARIANT_ICON' &&
-    (!variantId||!current.variants.some(v=>v.variant_id===variantId))
+    (!variantId||!current.variants.some(v=>(v.variant_id||v.service_id)===variantId))
   ){
     throw providerUploadError(
       'DWIGITAL_PROVIDER_VARIANT_NOT_FOUND',
@@ -1558,7 +1718,9 @@ async function ownerProviderUploadInit(req,res){
   );
 
   const bucket=env.PUBLIC_ASSET_BUCKET;
-  const path=`dwigital/${type}/${productId}/${crypto.randomUUID()}.${descriptor.extension}`;
+  const path=type==='sprintpedia'
+    ?`sprintpedia/${productId}/${crypto.randomUUID()}.${descriptor.extension}`
+    :`dwigital/${type}/${productId}/${crypto.randomUUID()}.${descriptor.extension}`;
   const signed=await storage.createSignedUploadUrl(bucket,path,false);
 
   return ok(res,{
@@ -1577,8 +1739,12 @@ async function ownerProviderUploadInit(req,res){
 
 async function ownerProviderUploadComplete(req,res){
   const {type,productId}=providerUploadIdentity(req);
-  const repo=require('../repositories/dwigital-display.repository');
-  const current=await repo.findProviderProduct(type,productId);
+  const repo=type==='sprintpedia'
+    ?require('../repositories/sprintpedia-catalog.repository')
+    :require('../repositories/dwigital-display.repository');
+  const current=type==='sprintpedia'
+    ?await repo.findOwnerProduct(productId)
+    :await repo.findProviderProduct(type,productId);
 
   if(!current){
     throw providerUploadError(
@@ -1601,7 +1767,7 @@ async function ownerProviderUploadComplete(req,res){
 
   if(
     contentType==='VARIANT_ICON' &&
-    (!variantId||!current.variants.some(v=>v.variant_id===variantId))
+    (!variantId||!current.variants.some(v=>(v.variant_id||v.service_id)===variantId))
   ){
     throw providerUploadError(
       'DWIGITAL_PROVIDER_VARIANT_NOT_FOUND',
@@ -1620,7 +1786,9 @@ async function ownerProviderUploadComplete(req,res){
   const mimeType=String(req.body.mimeType||'').toLowerCase();
   const fileSize=Number(req.body.fileSize||0);
   const path=String(req.body.path||'');
-  const prefix=`dwigital/${type}/${productId}/`;
+  const prefix=type==='sprintpedia'
+    ?`sprintpedia/${productId}/`
+    :`dwigital/${type}/${productId}/`;
   const leaf=path.startsWith(prefix)?path.slice(prefix.length):'';
 
   if(
@@ -1699,11 +1867,9 @@ async function ownerProviderUploadComplete(req,res){
   let updated;
 
   try{
-    updated=await repo.updateMediaPath(type,productId,{
-      contentType,
-      variantId,
-      path
-    });
+    updated=type==='sprintpedia'
+      ?await repo.updateMediaPath(productId,{contentType,variantId,path})
+      :await repo.updateMediaPath(type,productId,{contentType,variantId,path});
   }catch(error){
     await storage.remove(bucket,path).catch(()=>{});
     throw error;
@@ -1733,11 +1899,11 @@ async function ownerProviderUploadComplete(req,res){
 
   await recordOwnerAudit(req,{
     action:contentType==='THUMBNAIL'
-      ?'UPLOAD_DWIGITAL_PRODUCT_COVER'
-      :'UPLOAD_DWIGITAL_VARIANT_ICON',
+      ?(type==='sprintpedia'?'UPLOAD_SPRINTPEDIA_PRODUCT_COVER':'UPLOAD_DWIGITAL_PRODUCT_COVER')
+      :(type==='sprintpedia'?'UPLOAD_SPRINTPEDIA_VARIANT_ICON':'UPLOAD_DWIGITAL_VARIANT_ICON'),
     entityType:contentType==='THUMBNAIL'
-      ?'dwigital_display_product'
-      :'dwigital_display_variant',
+      ?(type==='sprintpedia'?'sprintpedia_display_product':'dwigital_display_product')
+      :(type==='sprintpedia'?'sprintpedia_display_variant':'dwigital_display_variant'),
     entityId:null,
     metadata:{type,productId,variantId,path,size:fileSize,mimeType:descriptor.mime}
   });
@@ -1746,4 +1912,4 @@ async function ownerProviderUploadComplete(req,res){
 }
 
 
-module.exports={authController,productController,cartController,orderController,dwigitalOrderController,paymentController,depositController,deliveryController,profileController,ticketController,notificationController,serviceController,messageController,contentController,ownerController,ownerUploadInit,ownerUploadComplete,ownerProviderUploadInit,ownerProviderUploadComplete};
+module.exports={authController,productController,cartController,orderController,dwigitalOrderController,sprintpediaOrderController,paymentController,depositController,deliveryController,profileController,ticketController,notificationController,serviceController,messageController,contentController,ownerController,ownerUploadInit,ownerUploadComplete,ownerProviderUploadInit,ownerProviderUploadComplete};

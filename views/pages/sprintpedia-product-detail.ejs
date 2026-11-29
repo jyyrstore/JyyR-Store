@@ -1,0 +1,146 @@
+<% const selectedGroup=sprintpediaPlatform.groups.find(group=>group.category_key===sprintpediaPlatform.selected_group_key); %>
+<% const initialService=selectedGroup?.services[0]||null; %>
+<% const serviceOptionLabel=service=>sprintpediaServiceLabel(service); %>
+<section class="page-shell narrow sprintpedia-order-page<%= currentUser?' has-bottom-nav':'' %>" data-sprintpedia-order-page data-platform-key="<%= sprintpediaPlatform.category_key %>" data-checkout-prerequisites="<%= sprintpediaPlatform.checkout_prerequisites?'true':'false' %>" data-logged-in="<%= currentUser?'true':'false' %>">
+  <header class="page-header sprintpedia-order-header">
+    <div>
+      <p class="eyebrow"><%= sprintpediaPlatform.name %> · New Order</p>
+      <h1><%= sprintpediaPlatform.name %></h1>
+      <p>Pilih kelompok dan layanan, lalu periksa ketentuan sebelum checkout.</p>
+    </div>
+  </header>
+
+  <% if(!sprintpediaPlatform.groups.length){ %>
+    <%- include('../partials/empty',{title:`Layanan ${sprintpediaPlatform.name} belum tersedia`,description:'Belum ada kelompok layanan aktif untuk platform ini.'}) %>
+  <% } else { %>
+    <form class="stack-form sprintpedia-order-form" data-sprintpedia-order-form novalidate>
+      <section class="panel sprintpedia-order-panel" aria-labelledby="sprintpedia-service-heading">
+        <h2 id="sprintpedia-service-heading">Pilih layanan</h2>
+        <div class="field">
+          <span id="sprintpedia-group-label">Varian</span>
+          <div class="jyyr-select sprintpedia-order-select" data-jyyr-select data-jyyr-select-inline>
+            <input id="sprintpedia-group" type="hidden" name="group" value="<%= sprintpediaPlatform.selected_group_key %>" data-jyyr-select-value data-sprintpedia-group>
+            <button class="jyyr-select-trigger" type="button" aria-labelledby="sprintpedia-group-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="sprintpedia-group-options" aria-required="true" data-jyyr-select-trigger>
+              <span data-jyyr-select-label><%= selectedGroup?.display_name||'Pilih varian' %></span>
+              <span class="jyyr-select-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="jyyr-select-menu" id="sprintpedia-group-options" role="listbox" aria-label="Varian" data-jyyr-select-menu>
+              <% sprintpediaPlatform.groups.forEach(group=>{ %>
+                <button class="jyyr-select-option" type="button" role="option" data-jyyr-select-option data-value="<%= group.category_key %>" data-label="<%= group.display_name %>" aria-selected="<%= group.category_key===sprintpediaPlatform.selected_group_key?'true':'false' %>"><%= group.display_name %></button>
+              <% }) %>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <span id="sprintpedia-service-label">Layanan</span>
+          <div class="jyyr-select sprintpedia-order-select" data-jyyr-select data-jyyr-select-inline>
+            <input id="sprintpedia-service" type="hidden" name="service" value="<%= initialService?.service_id||'' %>" data-jyyr-select-value data-sprintpedia-service>
+            <button class="jyyr-select-trigger" type="button" aria-labelledby="sprintpedia-service-label" aria-haspopup="listbox" aria-expanded="false" aria-controls="sprintpedia-service-options" aria-required="true" data-jyyr-select-trigger>
+              <span data-jyyr-select-label><%= initialService?serviceOptionLabel(initialService):'Layanan tidak tersedia' %></span>
+              <span class="jyyr-select-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="jyyr-select-menu" id="sprintpedia-service-options" role="listbox" aria-label="Layanan" data-jyyr-select-menu>
+              <% (selectedGroup?.services||[]).forEach(service=>{ %>
+                <button class="jyyr-select-option" type="button" role="option" data-jyyr-select-option data-value="<%= service.service_id %>" data-label="<%= serviceOptionLabel(service) %>" aria-selected="<%= service.service_id===initialService?.service_id?'true':'false' %>"><%= serviceOptionLabel(service) %></button>
+              <% }) %>
+            </div>
+          </div>
+        </div>
+        <p class="muted small" data-sprintpedia-service-meta>
+          Service ID: <span data-sprintpedia-service-id><%= initialService?.service_id||'—' %></span>
+          · Tipe: <span data-sprintpedia-service-type><%= initialService?.provider_type||'—' %></span>
+        </p>
+        <template data-sprintpedia-service-options>
+          <% sprintpediaPlatform.groups.forEach(group=>group.services.forEach(service=>{ %>
+            <option
+              value="<%= service.service_id %>"
+              data-label="<%= serviceOptionLabel(service) %>"
+              data-group="<%= group.category_key %>"
+              data-provider-type="<%= service.provider_type %>"
+              data-price="<%= service.supplier_price %>"
+              data-price-unit="<%= service.supplier_price_unit %>"
+              data-min="<%= service.minimum_quantity %>"
+              data-max="<%= service.maximum_quantity %>"
+              data-refill="<%= service.refill_eligible?'true':'false' %>"
+              data-refill-days="<%= service.refill_days??'' %>"
+              data-cancel="<%= service.cancel_eligible?'true':'false' %>"
+              data-description="<%= service.description||'' %>"
+              data-avg-time="<%= service.avg_time||'' %>"
+              data-orderable="<%= service.orderable?'true':'false' %>"
+              data-quote-valid="<%= service.initial_price_quote?'true':'false' %>"
+            ><%= service.variant_name||service.provider_name %> · ID <%= service.service_id %> · Max <%= service.maximum_quantity %></option>
+          <% })) %>
+        </template>
+        <div class="sprintpedia-order-badges" aria-live="polite">
+          <span class="badge badge-refunded" data-sprintpedia-price-badge><%= initialService?`${formatIDR(initialService.supplier_price)}/K`:'Harga belum tersedia' %></span>
+          <span class="badge <%= initialService?.refill_eligible?'badge-success':'badge-failed' %>" data-sprintpedia-refill-badge><%= initialService?.refill_eligible?'Refill':'Tidak Refill' %></span>
+          <span class="badge <%= initialService?.cancel_eligible?'badge-success':'badge-failed' %>" data-sprintpedia-cancel-badge><%= initialService?.cancel_eligible?'Cancel':'Tidak Cancel' %></span>
+        </div>
+        <div class="sprintpedia-order-description" data-sprintpedia-description-card>
+          <h3>Deskripsi</h3>
+          <div data-sprintpedia-description aria-live="polite"></div>
+          <div id="sprintpedia-description-extra" data-sprintpedia-description-extra hidden>
+            <div data-sprintpedia-description-other></div>
+            <section data-sprintpedia-notes hidden>
+              <h4 data-sprintpedia-notes-heading>Catatan</h4>
+              <ul data-sprintpedia-notes-list></ul>
+            </section>
+            <section data-sprintpedia-avg-time hidden>
+              <h4>Estimasi provider:</h4>
+              <p data-sprintpedia-avg-time-value><%= initialService?.avg_time||'' %></p>
+            </section>
+          </div>
+          <button class="button button-secondary sprintpedia-description-toggle" type="button" aria-expanded="false" aria-controls="sprintpedia-description-extra" data-sprintpedia-description-toggle hidden>Lihat Selengkapnya</button>
+        </div>
+      </section>
+
+      <section class="panel sprintpedia-order-panel" aria-labelledby="sprintpedia-input-heading">
+        <h2 id="sprintpedia-input-heading">Detail pesanan</h2>
+        <label class="field" for="sprintpedia-target">
+          <span>Target</span>
+          <input id="sprintpedia-target" name="target" type="text" maxlength="2048" required autocomplete="url" placeholder="Masukkan link atau username sesuai deskripsi layanan." data-sprintpedia-target>
+        </label>
+        <label class="field" for="sprintpedia-quantity">
+          <span>Jumlah Pesan</span>
+          <input id="sprintpedia-quantity" name="quantity" type="number" min="<%= initialService?.minimum_quantity||1 %>" max="<%= initialService?.maximum_quantity||1 %>" step="1" inputmode="numeric" required data-sprintpedia-quantity>
+        </label>
+        <div class="sprintpedia-order-limits" aria-label="Batas jumlah layanan">
+          <button class="badge sprintpedia-order-limit-button" type="button" data-sprintpedia-min-button aria-label="Atur jumlah ke minimum">Min: <span data-sprintpedia-min-badge><%= initialService?.minimum_quantity??'—' %></span></button>
+          <button class="badge sprintpedia-order-limit-button" type="button" data-sprintpedia-max-button aria-label="Atur jumlah ke maksimum">Max: <span data-sprintpedia-max-badge><%= initialService?.maximum_quantity??'—' %></span></button>
+        </div>
+        <label class="field" for="sprintpedia-comments" data-sprintpedia-comments-field <%= initialService?.provider_type==='custom_comments'?'':'hidden' %>>
+          <span>Komentar (satu komentar per baris)</span>
+          <textarea id="sprintpedia-comments" name="customComments" rows="5" maxlength="20000" data-sprintpedia-comments></textarea>
+        </label>
+        <label class="field" for="sprintpedia-custom-link" data-sprintpedia-custom-link-field <%= initialService?.provider_type==='custom_comments'?'':'hidden' %>>
+          <span>Link custom (opsional)</span>
+          <input id="sprintpedia-custom-link" name="customLink" type="text" maxlength="2048" data-sprintpedia-custom-link>
+        </label>
+      </section>
+
+      <section class="panel sprintpedia-order-panel" aria-labelledby="sprintpedia-total-heading">
+        <h2 id="sprintpedia-total-heading">Total Harga</h2>
+        <div class="summary-card sprintpedia-order-summary" aria-live="polite">
+          <div class="summary-row"><span>Harga Layanan</span><strong data-sprintpedia-supplier-cost><%= initialService?.initial_price_quote?formatIDR(initialService.initial_price_quote.supplierCost):'—' %></strong></div>
+          <div class="summary-row"><span>Pendapatan Toko (<%= sprintpediaMarkupPercent %>%)</span><strong data-sprintpedia-markup-amount><%= initialService?.initial_price_quote?formatIDR(initialService.initial_price_quote.markupAmount):'—' %></strong></div>
+          <div class="summary-row"><span>Harga Jual</span><strong data-sprintpedia-pre-fee-total><%= initialService?.initial_price_quote?formatIDR(initialService.initial_price_quote.preTransactionTotal):'—' %></strong></div>
+          <div class="summary-row"><span>Biaya QRIS</span><strong data-sprintpedia-transaction-cost>—</strong></div>
+          <div class="summary-row total"><span>Total Pembayaran Wallet</span><strong data-sprintpedia-customer-total><%= initialService?.initial_price_quote?formatIDR(initialService.initial_price_quote.customerTotal):'—' %></strong></div>
+          <p class="sprintpedia-order-status <%= sprintpediaPlatform.checkout_prerequisites&&initialService?.orderable?'':'is-unavailable' %>" data-sprintpedia-order-status>
+            <% if(!currentUser){ %>Masuk untuk melanjutkan checkout.<% } else if(!sprintpediaPlatform.checkout_prerequisites||!initialService?.orderable){ %>Pemesanan SSM Panel belum tersedia. Checkout tetap dikunci sampai integrasi lolos validasi.<% } else if(!initialService?.initial_price_quote){ %>Harga estimasi tidak tersedia untuk layanan ini.<% } else { %>Estimasi Wallet; harga final dihitung ulang di server saat checkout. Biaya QRIS yang berlaku dapat berbeda.<% } %>
+          </p>
+        </div>
+        <div class="sprintpedia-order-payment-methods" role="radiogroup" aria-label="Metode pembayaran">
+          <label class="sprintpedia-order-payment-option"><input type="radio" name="paymentMethod" value="BALANCE" checked> <span>Wallet</span></label>
+          <label class="sprintpedia-order-payment-option <%= sprintpediaPlatform.buatqris_available?'':'is-unavailable' %>"><input type="radio" name="paymentMethod" value="GATEWAY" <%= sprintpediaPlatform.buatqris_available?'':'disabled' %>> <span>BuatQris <%= sprintpediaPlatform.buatqris_available?'':'(belum tersedia)' %></span></label>
+        </div>
+        <p class="muted small"><%= sprintpediaPlatform.buatqris_available?'Biaya QRIS aktual dan total pembayaran ditampilkan berdasarkan respons BuatQris setelah QR dibuat.':'Checkout tetap terkunci sampai semua prasyarat pembayaran dan fulfillment terpenuhi.' %></p>
+
+        <div class="sprintpedia-order-actions">
+          <button class="button button-primary" type="submit" data-sprintpedia-checkout <%= currentUser&&sprintpediaPlatform.checkout_prerequisites&&initialService?.orderable&&initialService?.initial_price_quote?'':'disabled' %>>CHECKOUT</button>
+          <button class="button button-secondary" type="reset" data-sprintpedia-reset>RESET</button>
+        </div>
+      </section>
+    </form>
+  <% } %>
+</section>

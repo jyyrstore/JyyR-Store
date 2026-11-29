@@ -52,7 +52,8 @@
 <body data-view="<%= view || '' %>" data-user-id="<%= currentUser?.id || '' %>">
 <%
   const showPageChrome = ['/', '/store', '/orders', '/deposit', '/profile']
-    .includes(String(req.path || '/').replace(/\/+$/, '') || '/');
+    .includes(String(req.path || '/').replace(/\/+$/, '') || '/') ||
+    String(req.path||'').startsWith('/store/sprintpedia/');
 %>
   <% if (view !== 'pages/configuration' && !String(view||'').startsWith('pages/auth')) { %>
     <%- include('partials/header') %>

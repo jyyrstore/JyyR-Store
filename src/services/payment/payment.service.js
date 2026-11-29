@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { log } = require('../../config/logging');
 const { withTransaction, query }=require('../../config/database');
 const paymentConfig=require('../../config/payment');
+const {getBuatQrisReadiness}=paymentConfig;
 const provider=(name)=>paymentConfig.paymentProvider(name);
 const resolvedPaymentUrl=paymentConfig.resolvedPaymentUrl;
 const delivery=require('../../repositories/delivery.repository');
@@ -56,6 +57,19 @@ function assertProviderReady({testMode}={}){
   }
 
   const activeProvider=provider();
+  if(String(currentEnv.PAYMENT_PROVIDER||'').toLowerCase()==='buatqris'){
+    const readiness=getBuatQrisReadiness(currentEnv,{
+      paymentMode:effectiveTestMode?'SANDBOX':'LIVE',
+      requireBuyerFee:false,
+      requireLive:false
+    });
+    if(!readiness.ready){
+      throw Object.assign(
+        new Error('Konfigurasi pembayaran BuatQris belum memenuhi prasyarat callback, signature, fee, dan mode.'),
+        {status:503,code:'BUATQRIS_READINESS_FAILED',expose:true}
+      );
+    }
+  }
   if(
     typeof activeProvider.configured==='function' &&
     !activeProvider.configured()
@@ -707,6 +721,7 @@ async function simulateSandboxPayment(id,userId){
     event:'payment.success',
     status:'success',
     transaction_id:String(payment.reference),
+    amount:Number(payment.amount),
     total_amount:amount,
     is_test:true,
     paid_at:new Date().toISOString()
@@ -1517,15 +1532,14 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
 
     const recorded=await recordWebhookEvent(client,{paymentId:payment.id,providerName,eventId:parsed.eventId,payload});
     if(!recorded)return {duplicate:true};
-    const expectedAmount = providerName === 'buatqris'
-      ? Number(payment.raw_reference?.totalAmount ?? payment.raw_reference?.total_amount)
-      : Number(payment.amount);
-
-    // BuatQris total_amount is the buyer's actual bill, including unique code.
-    if(!Number.isSafeInteger(expectedAmount) ||
-       !Number.isSafeInteger(Number(parsed.amount)) ||
-       Number(parsed.amount)!==expectedAmount){
-      throw badRequest('PAYMENT_AMOUNT_MISMATCH','Payment amount does not match transaction total.');
+    if(providerName==='buatqris'){
+      validateBuatQrisWebhookAmounts(payment,parsed);
+    }else{
+      const expectedAmount=Number(payment.amount);
+      if(!Number.isSafeInteger(expectedAmount)||!Number.isSafeInteger(Number(parsed.amount))||
+        Number(parsed.amount)!==expectedAmount){
+        throw badRequest('PAYMENT_AMOUNT_MISMATCH','Payment amount does not match transaction total.');
+      }
     }
 
     if(providerName==='buatqris'){
@@ -1838,9 +1852,10 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
       };
     }
 
+    const settlement=providerName==='buatqris'?buildBuatQrisSettlementSnapshot(parsed,next):null;
     await client.query(
-      "update payments set reference=coalesce(reference,$2),status=$3::payment_status,raw_reference=coalesce(raw_reference,'{}'::jsonb)||jsonb_build_object('_lastWebhook',$4::jsonb),paid_at=case when $3::payment_status='PAID' then coalesce(paid_at,now()) else paid_at end,updated_at=now() where id=$1",
-      [payment.id,parsed.reference,next,payload]
+      "update payments set reference=coalesce(reference,$2),status=$3::payment_status,raw_reference=coalesce(raw_reference,'{}'::jsonb)||jsonb_build_object('_lastWebhook',$4::jsonb)||case when $5::jsonb is null then '{}'::jsonb else jsonb_build_object('settlement',$5::jsonb) end,paid_at=case when $3::payment_status='PAID' then coalesce(paid_at,now()) else paid_at end,updated_at=now() where id=$1",
+      [payment.id,parsed.reference,next,payload,settlement?JSON.stringify(settlement):null]
     );
 
     if(!payment.order_id){
@@ -1912,6 +1927,12 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
         [order.id]
       )).rowCount
     );
+    const isSprintpediaOrder=Boolean(
+      (await client.query(
+        'SELECT 1 FROM sprintpedia_orders WHERE order_id=$1 LIMIT 1',
+        [order.id]
+      )).rowCount
+    );
 
 
     /*
@@ -1931,6 +1952,12 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
       &&
       !(
         isDwigitalOrder &&
+        current==='PAID' &&
+        order.status==='PROCESSING'
+      )
+      &&
+      !(
+        isSprintpediaOrder &&
         current==='PAID' &&
         order.status==='PROCESSING'
       )
@@ -1961,7 +1988,7 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
     }
 
     if(next==='PAID' && order.status==='PENDING'){
-      const items=(await client.query('select * from order_items where order_id=$1',[order.id])).rows;
+      const items=isSprintpediaOrder?[]:(await client.query('select * from order_items where order_id=$1',[order.id])).rows;
       for(const i of items){
         if(i.variant_id){
           const v=(await client.query('select stock,reserved_stock from product_variants where id=$1 for update',[i.variant_id])).rows[0];
@@ -1977,7 +2004,7 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
         await delivery.createEntitlement({userId:payment.user_id,productId:i.product_id,orderId:order.id},client);
       }
       await client.query("update orders set status='PAID',paid_at=coalesce(paid_at,now()),updated_at=now() where id=$1",[order.id]);
-      if(!isDwigitalOrder){
+      if(!isDwigitalOrder&&!isSprintpediaOrder){
         await carts.clear(payment.user_id,client);
       }
 
@@ -2001,7 +2028,14 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
               body:`Pembayaran order ${order.order_number} berhasil. Pesanan sedang diteruskan ke supplier.`,
               link:`/orders/${order.id}`
             }
-          : {
+          : isSprintpediaOrder
+            ? {
+                type:'ORDER',
+                title:'Pesanan sedang diproses',
+                body:`Pembayaran order ${order.order_number} berhasil. Pesanan SSM Panel menunggu pengiriman ke provider.`,
+                link:`/orders/${order.id}`
+              }
+            : {
               type:'ORDER',
               title:'Produk siap digunakan',
               body:`Order ${order.order_number} sudah dibayar dan akses content tersedia.`,
@@ -2046,6 +2080,7 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
       orderId:order.id,
       orderPaid:next==='PAID'&&current==='PENDING'&&order.status==='PENDING',
       isDwigitalOrder,
+      isSprintpediaOrder,
       recipientEmail:order.recipient_email||null,
       orderNumber:order.order_number,
       orderTotal:Number(order.total||0),
@@ -2074,6 +2109,35 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
     }
   }
 
+  if(result?.orderPaid&&result.isSprintpediaOrder){
+    let sprintpediaLifecycleStatus='reconciliation_required';
+    try{
+      const env=loadEnv();
+      const repo=require('../../repositories/sprintpedia-orders.repository');
+      await repo.markPaymentVerified(result.orderId);
+      const {createSprintpediaClient}=require('../sprintpedia/sprintpedia.service');
+      const {fulfillPaidSupplierOrder}=require('../sprintpedia/order.service');
+      const provider=createSprintpediaClient({
+        secretKey:env.SPRINTPEDIA_SECRET_KEY,
+        apiKey:env.SPRINTPEDIA_API_KEY,
+        contentType:env.SPRINTPEDIA_REQUEST_CONTENT_TYPE,
+        orderRequestVerified:env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED,
+        orderSubmissionEnabled:env.SPRINTPEDIA_ORDER_SUBMISSION_ENABLED
+      });
+      const fulfillment=await fulfillPaidSupplierOrder({orderId:result.orderId,repository:repo,provider});
+      sprintpediaLifecycleStatus=fulfillment?.state||
+        (fulfillment?.submitted?'submitted':'reconciliation_required');
+    }catch(error){
+      log('warn','sprintpedia_paid_order_fulfillment_deferred',{
+        orderId:String(result.orderId),
+        code:String(error?.code||'SPRINTPEDIA_FULFILLMENT_DEFERRED').slice(0,96)
+      });
+    }
+    await require('../telegram/order-notification.service')
+      .notifySprintpediaPaymentVerified({orderNumber:result.orderNumber,status:sprintpediaLifecycleStatus})
+      .catch(()=>false);
+  }
+
   if(result?.orderPaid&&result.recipientEmail){
     await sendOrderPaidEmail({
       order_number:result.orderNumber,
@@ -2090,6 +2154,35 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
   }
 
   return result;
+}
+
+function validateBuatQrisWebhookAmounts(payment,parsed){
+  const expectedBase=Number(payment?.amount);
+  const expectedTotal=Number(payment?.raw_reference?.totalAmount ?? payment?.raw_reference?.total_amount);
+  const receivedBase=Number(parsed?.amount);
+  const receivedTotal=Number(parsed?.totalAmount);
+  if(!Number.isSafeInteger(expectedBase)||!Number.isSafeInteger(expectedTotal)||
+    !Number.isSafeInteger(receivedBase)||!Number.isSafeInteger(receivedTotal)||
+    receivedBase!==expectedBase||receivedTotal!==expectedTotal){
+    throw badRequest('PAYMENT_AMOUNT_MISMATCH','Payment amount does not match transaction total.');
+  }
+  return true;
+}
+
+function buildBuatQrisSettlementSnapshot(parsed,status=parsed?.status){
+  const amount=Number(parsed?.amount);
+  const totalAmount=Number(parsed?.totalAmount);
+  if(!Number.isSafeInteger(amount)||!Number.isSafeInteger(totalAmount)||amount<0||totalAmount<amount){
+    throw badRequest('PAYMENT_AMOUNT_MISMATCH','Payment settlement amount is invalid.');
+  }
+  const metadata=parsed?.metadata&&typeof parsed.metadata==='object'?parsed.metadata:{};
+  return {
+    transaction_id:String(parsed?.reference||''),amount,total_amount:totalAmount,
+    qris_fee:totalAmount-amount,
+    admin_fee:metadata.admin_fee??null,
+    credit_amount:metadata.credit_amount??null,
+    status,paid_at:parsed?.paidAt||null
+  };
 }
 async function reconcilePaidDeposits({limit=50}={}){
   const cap=Math.min(100,Math.max(1,Number(limit)||50));
@@ -2219,5 +2312,7 @@ module.exports={
   reconcileBuatQrisStatus,
   reconcilePendingBuatQris,
   reconcilePaidDeposits,
+  validateBuatQrisWebhookAmounts,
+  buildBuatQrisSettlementSnapshot,
   processWebhook
 };

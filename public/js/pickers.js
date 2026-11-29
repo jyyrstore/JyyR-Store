@@ -80,6 +80,8 @@
   }
 
   function positionSelect(root){
+    if(root?.hasAttribute('data-jyyr-select-inline'))return;
+
     const trigger=root?.querySelector(
       '[data-jyyr-select-trigger]'
     );

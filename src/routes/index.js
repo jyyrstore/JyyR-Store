@@ -127,6 +127,7 @@ const pageRouter=express.Router();
 pageRouter.get('/',asyncHandler(page.home));
 pageRouter.get('/store',asyncHandler(page.store));
 pageRouter.get('/store/dwigital/:type/:productId',asyncHandler(page.dwigitalProductDetail));
+pageRouter.get('/store/sprintpedia/:categoryKey',asyncHandler(page.sprintpediaProductDetail));
 pageRouter.get('/product/:slug',asyncHandler(page.productDetail));
 pageRouter.get('/search',asyncHandler(page.search));
 pageRouter.get('/services',asyncHandler(page.servicesPage));
@@ -367,7 +368,7 @@ pageRouter.get('/delivery',requireAuth,asyncHandler(page.delivery));
 
 const owner=express.Router(); owner.use(requireAuth,requireOwner);
 owner.get('/provider-products',asyncHandler(page.ownerPage('provider-products')));
-const ownerSections=['dashboard','products','categories','icon','orders','payments','deposits','users','roles','tickets','messages','services','information','faq','notifications','maintenance','storage','activity','login-history','reports','top-orders','refunds','settings','system'];
+const ownerSections=['dashboard','products','categories','icon','orders','payments','deposits','sprintpedia-finance','users','roles','tickets','messages','services','information','faq','notifications','maintenance','storage','activity','login-history','reports','top-orders','refunds','settings','system'];
 for(const s of ownerSections){ owner.get('/'+s,asyncHandler(page.ownerPage(s))); }
 owner.get('/security',(req,res)=>res.redirect('/owner/login-history'));
 owner.get('/messages/:id',asyncHandler(page.ownerMessageDetail));
@@ -492,6 +493,18 @@ const dwigitalCheckoutSchema=dwigitalOrderSchema.omit({
 
 apiRouter.post('/dwigital/checkout',requireAuth,sensitiveRateLimit(),validate(dwigitalCheckoutSchema),asyncHandler(api.dwigitalOrderController.prepareCheckout));
 apiRouter.post('/dwigital/orders',requireAuth,sensitiveRateLimit(),validate(dwigitalOrderSchema),asyncHandler(api.dwigitalOrderController.create));
+apiRouter.get('/sprintpedia/quote',sensitiveRateLimit(),asyncHandler(api.sprintpediaOrderController.quote));
+apiRouter.post('/sprintpedia/orders',requireAuth,sensitiveRateLimit(),validate(z.object({
+ serviceId:z.string().trim().regex(/^\d{1,24}$/),
+ target:z.string().trim().min(1).max(2048),
+ quantity:z.coerce.number().int().positive().max(2147483647),
+ expectedPreTransactionTotal:z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+ customComments:z.string().max(20000).optional(),
+ customLink:z.string().max(2048).optional(),
+ paymentMethod:z.enum(['BALANCE','GATEWAY']),
+ idempotencyKey:z.string().min(8).max(100),
+ returnUrl:z.string().url().optional()
+})),asyncHandler(api.sprintpediaOrderController.create));
 apiRouter.get('/orders',requireAuth,asyncHandler(api.orderController.list));
 apiRouter.get('/orders/:id',requireAuth,asyncHandler(api.orderController.detail));
 apiRouter.post('/payment/create',requireAuth,validate(z.object({orderId:z.string().uuid(),returnUrl:z.string().url().optional()})),asyncHandler(api.paymentController.create));
@@ -539,6 +552,42 @@ apiRouter.get('/information',asyncHandler(api.contentController.information));
 apiRouter.get('/search',asyncHandler(api.contentController.search));
 
 const ownerApi=express.Router(); ownerApi.use(requireAuth,requireOwner);
+ownerApi.get('/sprintpedia/financial',asyncHandler(api.ownerController.sprintpediaFinancial));
+ownerApi.post('/sprintpedia/topups/prepare',sensitiveRateLimit,validate(z.object({
+  expectedAmount:z.coerce.number().int().positive().max(1000000000000),
+  idempotencyKey:z.string().regex(/^[a-zA-Z0-9_-]{8,160}$/)
+})),asyncHandler(api.ownerController.sprintpediaTopUpPrepare));
+ownerApi.post('/sprintpedia/topups/:id/confirm',sensitiveRateLimit,validate(z.object({
+  reportedAmount:z.coerce.number().int().positive().max(1000000000000),
+  providerReference:z.string().trim().min(3).max(200),
+  evidenceReference:z.string().trim().min(3).max(500),
+  ownerAttestedNoOtherBalanceActivity:zBool
+})),asyncHandler(api.ownerController.sprintpediaTopUpConfirm));
+ownerApi.post('/sprintpedia/balance/reconcile',sensitiveRateLimit,validate(z.object({
+  evidenceReference:z.string().trim().min(3).max(500),
+  ownerAttestedNoOtherBalanceActivity:zBool
+})),asyncHandler(api.ownerController.sprintpediaBalanceReconcile));
+ownerApi.post('/sprintpedia/orders/:id/supplier-debit',sensitiveRateLimit,validate(z.object({
+  verifiedSupplierDebit:z.coerce.number().int().positive().max(1000000000000),
+  evidenceReference:z.string().trim().min(3).max(500),
+  ownerAttestedNoOtherBalanceActivity:zBool
+})),asyncHandler(api.ownerController.sprintpediaSupplierDebitReconcile));
+ownerApi.post('/sprintpedia/orders/:id/unknown-reconcile',sensitiveRateLimit,validate(z.object({
+  supplierOrderId:z.string().regex(/^\d{1,32}$/),
+  evidenceReference:z.string().trim().min(3).max(500),
+  ownerAttestedOrderMatch:zBool
+})),asyncHandler(api.ownerController.sprintpediaUnknownReconcile));
+ownerApi.post('/sprintpedia/orders/:id/reconcile',sensitiveRateLimit,validate(z.object({
+  confirmedTransactionId:z.string().trim().min(3).max(200),
+  verifiedMerchantCredit:z.coerce.number().int().nonnegative().max(1000000000000),
+  settlementEvidenceReference:z.string().trim().min(3).max(500),
+  verifiedSupplierDebit:z.coerce.number().int().positive().max(1000000000000),
+  supplierEvidenceReference:z.string().trim().min(3).max(500),
+  otherVerifiedStoreCosts:z.coerce.number().int().nonnegative().max(1000000000000).default(0),
+  otherVerifiedStoreCostEvidenceReference:z.string().trim().max(500).optional(),
+  ownerAttestedDashboardMatch:zBool,
+  ownerAttestedSupplierDebit:zBool
+})),asyncHandler(api.ownerController.sprintpediaProfitReconcile));
 
 const providerRetailPriceSchema=z.preprocess(
   value=>value===''||value===null||value===undefined?null:value,
@@ -548,6 +597,7 @@ const providerVariantConfigSchema=z.object({
   variantId:z.string().trim().min(1).max(128),
   displayName:z.string().trim().max(160).nullable().optional(),
   retailPrice:providerRetailPriceSchema,
+  marginPerOrder:z.coerce.number().int().min(0).max(100000000).optional(),
   sortOrder:z.coerce.number().int().min(0).max(100000),
   isVisible:zBool,
   iconSourceVariantId:z.string().trim().max(128).nullable().optional()
@@ -555,10 +605,12 @@ const providerVariantConfigSchema=z.object({
 ownerApi.put(
   '/provider-products/categories/:categoryKey',
   validate(z.object({
+    catalogType:z.enum(['dwigital','sprintpedia']).optional(),
     name:z.string().trim().min(2).max(100),
     iconKey:z.string().trim().max(100).nullable().optional(),
     sortOrder:z.coerce.number().int().min(0).max(100000),
-    isActive:zBool
+    isActive:zBool,
+    platformKey:z.string().trim().max(80).optional()
   })),
   asyncHandler(api.ownerController.providerCategorySave)
 );
@@ -569,7 +621,7 @@ ownerApi.put(
     displayName:z.string().trim().min(2).max(160),
     sortOrder:z.coerce.number().int().min(0).max(100000),
     isVisible:zBool,
-    variants:z.array(providerVariantConfigSchema).min(1).max(300)
+    variants:z.array(providerVariantConfigSchema).min(1).max(1000)
   })),
   asyncHandler(api.ownerController.providerProductSave)
 );

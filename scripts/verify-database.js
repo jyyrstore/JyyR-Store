@@ -14,6 +14,18 @@ const REQUIRED_TABLES=[
   'dwigital_catalog_sync_state',
   'dwigital_orders',
   'dwigital_webhook_events',
+  'sprintpedia_catalog',
+  'sprintpedia_display_categories',
+  'sprintpedia_display_products',
+  'sprintpedia_display_variants',
+  'sprintpedia_catalog_sync_state',
+  'sprintpedia_orders',
+  'sprintpedia_supplier_capital_events',
+  'sprintpedia_supplier_reservations',
+  'sprintpedia_supplier_processor_lock',
+  'sprintpedia_supplier_capital_state',
+  'sprintpedia_profit_ledger',
+  'sprintpedia_financial_audit_events',
   'product_contents',
   'orders',
   'payments',
@@ -26,6 +38,10 @@ const REQUIRED_TABLES=[
   'tickets',
   'notifications',
   'activity_logs'
+];
+const REQUIRED_COLUMNS=[
+  ['sprintpedia_catalog','supplier_price_unit'],
+  ['sprintpedia_orders','supplier_price_unit_snapshot']
 ];
 
 async function verifyDatabase(){
@@ -64,6 +80,23 @@ async function verifyDatabase(){
       return;
     }
 
+    const columnRows=(await query(
+      `select table_name,column_name from information_schema.columns
+       where table_schema='public' and
+         (table_name,column_name) in (select * from unnest($1::text[],$2::text[]))`,
+      [REQUIRED_COLUMNS.map(([table])=>table),REQUIRED_COLUMNS.map(([,column])=>column)]
+    )).rows;
+    const existingColumns=new Set(columnRows.map(row=>`${row.table_name}.${row.column_name}`));
+    const missingColumns=REQUIRED_COLUMNS
+      .map(([table,column])=>`${table}.${column}`)
+      .filter(name=>!existingColumns.has(name));
+    if(missingColumns.length){
+      console.error('Missing critical columns:',missingColumns.join(', '));
+      process.exitCode=1;
+      return;
+    }
+
+    console.log(`Critical Sprintpedia price-unit columns found: ${existingColumns.size}/${REQUIRED_COLUMNS.length}`);
     console.log('Database verification passed.');
   }catch(error){
     console.error('Database verification failed:',error.message);

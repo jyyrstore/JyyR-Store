@@ -1,0 +1,99 @@
+<div class="stack-form">
+  <div class="toolbar panel">
+    <form class="owner-filter-bar" method="get" action="/owner/provider-products">
+      <label class="owner-filter-field owner-filter-status">
+        <span class="owner-filter-label">Tipe katalog</span>
+        <div class="jyyr-select" data-jyyr-select>
+          <input type="hidden" name="type" value="sprintpedia" data-jyyr-select-value>
+          <button class="jyyr-select-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" data-jyyr-select-trigger>
+            <span data-jyyr-select-label>Produk SSM Panel</span><span class="jyyr-select-chevron" aria-hidden="true"></span>
+          </button>
+          <div class="jyyr-select-menu" role="listbox" data-jyyr-select-menu>
+            <button type="button" class="jyyr-select-option" role="option" data-jyyr-select-option data-value="digital" data-label="Produk Dwigital">Produk Dwigital</button>
+            <button type="button" class="jyyr-select-option" role="option" data-jyyr-select-option data-value="sprintpedia" data-label="Produk SSM Panel">Produk SSM Panel</button>
+          </div>
+        </div>
+      </label>
+      <label class="owner-filter-field owner-filter-search">
+        <span class="owner-filter-label">Cari kelompok layanan</span>
+        <span class="owner-filter-input-wrap"><input type="search" name="search" value="<%= providerSearch %>" placeholder="Cari kategori provider"></span>
+      </label>
+      <button class="button button-primary owner-filter-submit" type="submit">Filter</button>
+    </form>
+  </div>
+
+  <% if(providerProduct){ %>
+    <form class="product-form-modal" data-provider-product-form data-provider-type="sprintpedia" data-product-id="<%= providerProduct.category_key %>">
+      <header class="product-modal-head">
+        <div class="product-modal-kicker">SSM Panel · Pengaturan tampilan</div>
+        <h2><%= providerProduct.display_name %></h2>
+        <p>Kategori asli provider: <%= providerProduct.provider_category %></p>
+      </header>
+      <section class="product-modal-section stack-form">
+        <label class="field"><span>Nama produk di toko</span><input name="displayName" value="<%= providerProduct.display_name %>" required minlength="2" maxlength="160"></label>
+        <label class="field"><span>Urutan produk</span><input type="number" min="0" max="100000" step="1" name="sortOrder" value="<%= providerProduct.sort_order %>"></label>
+        <label class="switch-row"><span>Aktif di toko</span><input type="checkbox" name="isVisible" <%= providerProduct.is_active?'checked':'' %>></label>
+        <div class="product-thumbnail-box">
+          <% if(providerProduct.cover_url){ %><img class="product-thumbnail-preview" src="<%= providerProduct.cover_url %>" alt="Cover <%= providerProduct.display_name %>" loading="lazy"><% } %>
+          <label class="field"><span>Cover produk</span><input type="file" accept="image/jpeg,image/png,image/webp" data-jyyr-file-input data-thumbnail-input data-provider-cover-file></label>
+          <progress value="0" max="100" hidden data-provider-cover-progress></progress>
+          <small class="muted" data-provider-cover-status data-thumbnail-status>Cover dikelola melalui storage provider.</small>
+        </div>
+      </section>
+      <section class="stack-form">
+        <h3>Varian provider</h3>
+        <% providerProduct.variants.forEach(variant=>{ %>
+          <article class="product-modal-section stack-form" data-provider-variant data-variant-id="<%= variant.service_id %>" data-provider-base-price="<%= variant.supplier_price %>">
+            <strong><%= variant.provider_name %></strong>
+            <small class="muted">Service ID <%= variant.service_id %> · Harga API <%= Number(variant.supplier_price).toLocaleString('id-ID') %> /K (per 1.000 quantity)</small>
+            <p class="muted"><%= variant.description %></p>
+            <p class="muted">Minimum <%= variant.minimum_quantity %> · Maksimum <%= variant.maximum_quantity %> · Refill <%= variant.refill_eligible?'tersedia':'' %><%= variant.refill_days===null?'':` ${variant.refill_days} hari` %> · Cancel <%= variant.cancel_eligible?'tersedia':'tidak tersedia' %><%= variant.avg_time&&variant.avg_time!=='-'?` · Estimasi ${variant.avg_time}`:'' %></p>
+            <label class="field"><span>Nama varian tampilan</span><input data-provider-variant-name maxlength="300" value="<%= variant.display_name %>"></label>
+            <p class="muted">Markup Sprintpedia ditetapkan sebesar <%= sprintpediaMarkupPercent %>% dari biaya supplier.</p>
+            <p class="muted"><%= variant.is_orderable?'Orderable aktif':'Orderability nonaktif: pembayaran dan pengiriman supplier belum terhubung.' %></p>
+            <label class="field"><span>Urutan varian</span><input type="number" min="0" max="100000" step="1" data-provider-variant-sort value="<%= variant.sort_order %>"></label>
+            <label class="switch-row"><span>Varian aktif</span><input type="checkbox" data-provider-variant-visible <%= variant.is_active?'checked':'' %>></label>
+            <div class="product-thumbnail-box">
+              <% if(variant.icon_url){ %><img class="product-thumbnail-preview" src="<%= variant.icon_url %>" alt="Icon <%= variant.display_name %>" loading="lazy"><% } %>
+              <label class="field"><span>Icon varian</span><input type="file" accept="image/jpeg,image/png,image/webp" data-jyyr-file-input data-thumbnail-input data-provider-variant-icon-file></label>
+              <progress value="0" max="100" hidden data-provider-variant-progress></progress>
+              <small class="muted" data-provider-variant-status data-thumbnail-status>Icon varian tersimpan di storage.</small>
+            </div>
+          </article>
+        <% }) %>
+      </section>
+      <input type="hidden" name="categoryKey" value="<%= providerProduct.category_key %>">
+      <div class="product-modal-actions"><button class="button button-primary" type="submit">Simpan perubahan</button></div>
+    </form>
+  <% } %>
+
+  <section class="owner-product-list-panel">
+    <% if(!providerProducts.length){ %>
+      <div class="empty-state compact"><h3>Belum ada kelompok layanan</h3><p>Jalankan sinkronisasi Sprintpedia setelah kredensial dan format request terverifikasi.</p></div>
+    <% } else { %>
+      <div class="owner-product-card-grid">
+        <% providerProducts.forEach(product=>{ %>
+          <a class="owner-product-card" href="/owner/provider-products?type=sprintpedia&amp;product=<%= encodeURIComponent(product.category_key) %>">
+            <div class="owner-product-card-content">
+              <h3 class="owner-product-card-title"><%= product.display_name %></h3>
+              <p class="muted">Provider: <%= product.provider_category %> · Platform: <%= product.platform_name||'Belum Dipetakan' %></p>
+              <div class="owner-product-card-metrics"><span><%= product.active_variant_count %> / <%= product.variant_count %> varian terlihat</span><span><%= product.orderable_variant_count %> orderable</span><span><%= product.is_active?'Aktif':'Nonaktif' %></span></div>
+            </div>
+          </a>
+        <% }) %>
+      </div>
+      <%- include('../partials/pagination',{pagination:ownerPagination,param:'page',query:{type:'sprintpedia',search:providerSearch},label:'Pagination layanan Sprintpedia'}) %>
+    <% } %>
+  </section>
+
+  <section class="owner-categories-grid" aria-label="Kategori platform dan mapping provider">
+    <% providerCategories.forEach(category=>{ %>
+      <article class="owner-category-card">
+        <button class="owner-category-edit" type="button" data-owner-provider-category-edit data-category-key="<%= category.category_key %>" data-category-name="<%= category.name %>" data-category-icon-key="<%= category.icon_key||'' %>" data-category-sort-order="<%= category.sort_order %>" data-category-is-active="<%= category.is_active?'true':'false' %>" data-category-platform-key="<%= category.platform_key||'' %>" data-category-is-platform="<%= category.is_platform?'true':'false' %>">
+          <span class="owner-category-heading"><strong class="owner-category-name"><%= category.name %></strong><span class="owner-category-status <%= category.is_active?'is-active':'is-inactive' %>"><%= category.is_active?'Aktif':'Nonaktif' %></span></span>
+          <span class="owner-category-meta"><span><%= category.provider_category||'Platform' %></span><span><%= category.platform_key||'Belum Dipetakan' %> · Urutan <%= category.sort_order %></span></span>
+        </button>
+      </article>
+    <% }) %>
+  </section>
+</div>

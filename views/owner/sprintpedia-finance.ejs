@@ -1,0 +1,180 @@
+<% const financial=sprintpediaFinancial||{capitalEvents:[],pendingOrders:[],profitLedger:[]}; %>
+<% const readiness=sprintpediaCheckoutReadiness||{}; %>
+<section class="stack-form" data-sprintpedia-finance>
+  <div class="panel" data-sprintpedia-readiness>
+    <h2>Preflight checkout Sprintpedia</h2>
+    <p class="muted">Status ini hanya memeriksa konfigurasi dan gate aplikasi. Jangan membuka gate sebelum bukti kontrak provider, saldo aktual, reservation lintas worker, debit, dan rekonsiliasi timeout/refund ditinjau.</p>
+    <ul>
+      <li>Gateway BuatQris: <%= readiness.gateway?.ready?'siap':'belum siap' %> · mode efektif <%= readiness.gateway?.paymentMode||'LIVE' %></li>
+      <li>Order acceptance: <%= readiness.orderAcceptance?.ready?'siap':'terkunci' %> (orderability <%= readiness.orderAcceptance?.orderability?'ON':'OFF' %>, request <%= readiness.orderAcceptance?.requestVerification?'terverifikasi':'belum terverifikasi' %>, charge <%= readiness.orderAcceptance?.chargeVerification?'terverifikasi':'belum terverifikasi' %>)</li>
+      <li>Supplier balance: <%= readiness.supplierBalance?.ready?'terverifikasi':'belum terverifikasi' %></li>
+      <li>Reservation internal: <%= readiness.reservation?.ready?'terverifikasi':'belum terverifikasi' %></li>
+      <li>Supplier submission: <%= readiness.supplierSubmission?.ready?'ON':'OFF' %></li>
+      <li>Gate QRIS Sprintpedia: <%= readiness.sprintpediaBuatQrisGate?.ready?'ON':'OFF' %></li>
+      <li>Checkout: <%= readiness.buatQrisCheckout?.ready?'siap':'TERKUNCI' %></li>
+    </ul>
+    <p><strong>Bukti sebelum aktivasi:</strong> verifikasi payload request dan semantik charge Sprintpedia; bukti saldo aktual; uji transaksi reservation antar worker dan lease; serta bukti jalur webhook, antrean paid/pending-balance, rekonsiliasi submission ambigu, dan refund penuh 30 menit.</p>
+  </div>
+  <div class="panel">
+    <h2>Top-up manual Sprintpedia</h2>
+    <p class="muted">Catat saldo awal sebelum membuka dashboard Sprintpedia. Setelah deposit manual, masukkan referensi provider dan nominal yang tertera. Konfirmasi hanya diterima jika saldo profile API naik sebesar nominal tersebut dan Owner memastikan tidak ada aktivitas saldo lain di antaranya.</p>
+    <form class="stack-form" data-sprintpedia-topup-prepare>
+      <label>Nominal deposit yang direncanakan (Rp)<input name="expectedAmount" type="number" min="1" step="1" required></label>
+      <button class="button button-primary" type="submit">Ambil snapshot saldo sebelum deposit</button>
+    </form>
+    <form class="stack-form" data-sprintpedia-balance-reconcile>
+      <label>Referensi bukti pemeriksaan saldo dashboard<input name="evidenceReference" maxlength="500" required></label>
+      <label class="switch-row"><span>Saya mencocokkan saldo saat ini dan riwayat provider, serta mengonfirmasi tidak ada perubahan saldo lain yang belum tercatat</span><input name="ownerAttestedNoOtherBalanceActivity" type="checkbox" required></label>
+      <button class="button button-secondary" type="submit">Rekonsiliasi snapshot saldo aktual</button>
+    </form>
+    <div data-sprintpedia-finance-message role="status" aria-live="polite"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Catatan top-up</h2>
+    <% if(!financial.capitalEvents.length){ %><p class="muted">Belum ada catatan top-up.</p><% } %>
+    <% financial.capitalEvents.forEach(event=>{ %>
+      <article class="panel" data-sprintpedia-topup-row="<%= event.id %>">
+        <p><strong><%= event.verification_status %></strong> · Rencana <%= formatIDR(event.expected_amount) %> · Saldo awal <%= formatIDR(event.balance_before) %></p>
+        <% if(event.verification_status==='PENDING_RECONCILIATION'){ %>
+          <form class="stack-form" data-sprintpedia-topup-confirm="<%= event.id %>">
+            <label>Nominal yang dibayar (Rp)<input name="reportedAmount" type="number" min="1" step="1" required></label>
+            <label>Referensi deposit Sprintpedia<input name="providerReference" maxlength="200" required></label>
+            <label>Referensi bukti yang telah diperiksa Owner<input name="evidenceReference" maxlength="500" required></label>
+            <label class="switch-row"><span>Saya memeriksa dashboard/riwayat dan memastikan tidak ada perubahan saldo lain sejak snapshot</span><input name="ownerAttestedNoOtherBalanceActivity" type="checkbox" required></label>
+            <button class="button button-primary" type="submit">Periksa saldo dan konfirmasi deposit</button>
+          </form>
+        <% } else { %>
+          <p>Referensi: <%= event.provider_reference %> · Perubahan saldo teramati: <%= formatIDR(event.observed_change) %> · Bukti: <%= event.evidence_reference %></p>
+        <% } %>
+      </article>
+    <% }) %>
+  </div>
+
+  <div class="panel table-panel">
+    <h2>Antrean dan rekonsiliasi order</h2>
+    <p class="muted">Worker existing mengambil order berbayar menurut FIFO. Reservation internal tidak mengunci saldo terhadap penggunaan eksternal. Setelah satu submission diterima, alokasi baru menunggu bukti debit dan saldo terbaru dari Owner.</p>
+    <% if(!financial.pendingOrders.length){ %><p class="muted">Belum ada order Sprintpedia untuk direkonsiliasi.</p><% } %>
+    <% financial.pendingOrders.forEach(order=>{ %>
+      <article class="panel" data-sprintpedia-financial-order="<%= order.order_id %>">
+        <h3><%= order.order_number %> · <%= order.order_status %></h3>
+        <p>Payment <%= order.payment_reference||'—' %> · amount <%= formatIDR(order.settlement_amount??order.payment_amount) %> · total_amount <%= formatIDR(order.payment_total_amount) %></p>
+        <p>admin_fee <%= order.payment_admin_fee??'—' %> · credit_amount (metadata provider, bukan bukti saldo) <%= order.payment_credit_amount??'—' %></p>
+        <p>Supplier <%= order.supplier_order_id||'belum dikirim' %> · <%= order.supplier_status %> · reservation <%= order.submission_state %> · biaya snapshot <%= formatIDR(order.supplier_cost_snapshot) %></p>
+        <p>Capital reservation <%= order.reservation_status||'belum dibuat' %> · saldo sebelum <%= order.observed_balance_before===null?'—':formatIDR(order.observed_balance_before) %> · sesudah <%= order.observed_balance_after===null?'—':formatIDR(order.observed_balance_after) %></p>
+        <% if(order.submission_state==='unknown'&&!order.supplier_order_id){ %>
+          <p class="muted">Submission belum dapat dipastikan. Cari order ini di dashboard Sprintpedia lalu masukkan ID asli agar status API dapat diverifikasi. Jangan menebak ID.</p>
+          <form class="stack-form" data-sprintpedia-unknown-reconcile="<%= order.order_id %>">
+            <label>ID order yang ditemukan pada dashboard Sprintpedia<input name="supplierOrderId" inputmode="numeric" pattern="[0-9]+" maxlength="32" required></label>
+            <label>Referensi bukti dashboard yang mencocokkan order<input name="evidenceReference" maxlength="500" required></label>
+            <label class="switch-row"><span>Saya memastikan ID provider tersebut adalah order yang sesuai dengan order JYYR-STORE ini</span><input name="ownerAttestedOrderMatch" type="checkbox" required></label>
+            <button class="button button-secondary" type="submit">Verifikasi status ID melalui API Sprintpedia</button>
+          </form>
+        <% } %>
+        <% if(order.supplier_order_id&&order.reservation_status==='RECONCILIATION_REQUIRED'){ %>
+          <form class="stack-form" data-sprintpedia-supplier-debit="<%= order.order_id %>">
+            <label>Debit supplier yang terlihat pada riwayat provider (Rp)<input name="verifiedSupplierDebit" type="number" min="1" step="1" required></label>
+            <label>Referensi bukti debit order Sprintpedia<input name="evidenceReference" maxlength="500" required></label>
+            <label class="switch-row"><span>Saya memeriksa dashboard/riwayat dan memastikan tidak ada perubahan saldo Sprintpedia lain di antara snapshot</span><input name="ownerAttestedNoOtherBalanceActivity" type="checkbox" required></label>
+            <button class="button button-secondary" type="submit">Verifikasi debit dan lanjutkan antrean</button>
+          </form>
+        <% } %>
+        <% if(order.order_status==='COMPLETED'&&order.supplier_order_id&&order.submission_state==='submitted'&&order.supplier_status==='completed'&&order.reservation_status==='CONSUMED'){ %>
+          <form class="stack-form" data-sprintpedia-profit-reconcile="<%= order.order_id %>">
+            <label>Transaction ID BuatQris terverifikasi<input name="confirmedTransactionId" value="<%= order.payment_reference||'' %>" maxlength="200" required></label>
+            <label>Credit merchant yang benar-benar terlihat pada detail transaksi (Rp)<input name="verifiedMerchantCredit" type="number" min="0" step="1" required></label>
+            <label>Referensi bukti transaksi/settlement dashboard<input name="settlementEvidenceReference" maxlength="500" required></label>
+            <label>Debit supplier terverifikasi pada riwayat/profile Sprintpedia (Rp)<input name="verifiedSupplierDebit" type="number" min="1" step="1" value="<%= order.verified_supplier_debit??'' %>" required></label>
+            <label>Referensi bukti debit supplier<input name="supplierEvidenceReference" maxlength="500" value="<%= order.supplier_evidence_reference||'' %>" required></label>
+            <label>Biaya toko lain yang terverifikasi (Rp)<input name="otherVerifiedStoreCosts" type="number" min="0" step="1" value="0" required></label>
+            <label>Referensi bukti biaya toko lain (wajib jika nominal di atas nol)<input name="otherVerifiedStoreCostEvidenceReference" maxlength="500"></label>
+            <label class="switch-row"><span>Saya mencocokkan transaction ID dan credit transaksi dengan dashboard BuatQris</span><input name="ownerAttestedDashboardMatch" type="checkbox" required></label>
+            <label class="switch-row"><span>Saya mencocokkan debit order supplier dan bukti Sprintpedia</span><input name="ownerAttestedSupplierDebit" type="checkbox" required></label>
+            <button class="button button-primary" type="submit">Simpan rekonsiliasi keuangan</button>
+          </form>
+        <% } %>
+      </article>
+    <% }) %>
+  </div>
+
+  <div class="panel table-panel">
+    <h2>Profit ledger</h2>
+    <% if(!financial.profitLedger.length){ %><p class="muted">Belum ada catatan profit.</p><% } %>
+    <% financial.profitLedger.forEach(entry=>{ %>
+      <p><%= entry.payment_transaction_id||entry.order_id %> · <strong><%= entry.profit_status %></strong> · expected markup <%= formatIDR(entry.expected_markup) %> · realized <%= entry.realized_profit===null?'menunggu bukti':formatIDR(entry.realized_profit) %></p>
+    <% }) %>
+  </div>
+</section>
+
+<script nonce="<%= cspNonce %>">
+(()=>{
+  const root=document.querySelector('[data-sprintpedia-finance]');
+  if(!root)return;
+  const message=root.querySelector('[data-sprintpedia-finance-message]');
+  const send=async(form,url,body)=>{
+    const button=form.querySelector('button[type="submit"]');
+    button.disabled=true;
+    try{
+      const result=await window.JYYRApi.request(url,{method:'POST',body});
+      if(message)message.textContent=result?.queue?'Top-up tercatat. Antrean diproses worker sesuai gate aktif.':'Perubahan tersimpan dan saldo diperiksa melalui API provider.';
+      location.reload();
+    }catch(error){
+      if(message)message.textContent=error.message||'Rekonsiliasi gagal.';
+      button.disabled=false;
+    }
+  };
+  root.querySelector('[data-sprintpedia-topup-prepare]')?.addEventListener('submit',event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    send(form,'/api/owner/sprintpedia/topups/prepare',{
+      expectedAmount:Number(form.elements.expectedAmount.value),
+      idempotencyKey:crypto.randomUUID()
+    });
+  });
+  root.querySelector('[data-sprintpedia-balance-reconcile]')?.addEventListener('submit',event=>{
+    event.preventDefault();
+    const form=event.currentTarget;
+    send(form,'/api/owner/sprintpedia/balance/reconcile',{
+      evidenceReference:form.elements.evidenceReference.value,
+      ownerAttestedNoOtherBalanceActivity:form.elements.ownerAttestedNoOtherBalanceActivity.checked
+    });
+  });
+  root.querySelectorAll('[data-sprintpedia-topup-confirm]').forEach(form=>form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const target=event.currentTarget;
+    send(target,`/api/owner/sprintpedia/topups/${encodeURIComponent(target.dataset.sprintpediaTopupConfirm)}/confirm`,{
+      reportedAmount:Number(target.elements.reportedAmount.value),providerReference:target.elements.providerReference.value,
+      evidenceReference:target.elements.evidenceReference.value,ownerAttestedNoOtherBalanceActivity:target.elements.ownerAttestedNoOtherBalanceActivity.checked
+    });
+  }));
+  root.querySelectorAll('[data-sprintpedia-profit-reconcile]').forEach(form=>form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const target=event.currentTarget;
+    const numeric=name=>Number(target.elements[name].value);
+    send(target,`/api/owner/sprintpedia/orders/${encodeURIComponent(target.dataset.sprintpediaProfitReconcile)}/reconcile`,{
+      confirmedTransactionId:target.elements.confirmedTransactionId.value,verifiedMerchantCredit:numeric('verifiedMerchantCredit'),
+      settlementEvidenceReference:target.elements.settlementEvidenceReference.value,verifiedSupplierDebit:numeric('verifiedSupplierDebit'),
+      supplierEvidenceReference:target.elements.supplierEvidenceReference.value,otherVerifiedStoreCosts:numeric('otherVerifiedStoreCosts'),
+      otherVerifiedStoreCostEvidenceReference:target.elements.otherVerifiedStoreCostEvidenceReference.value,
+      ownerAttestedDashboardMatch:target.elements.ownerAttestedDashboardMatch.checked,
+      ownerAttestedSupplierDebit:target.elements.ownerAttestedSupplierDebit.checked
+    });
+  }));
+  root.querySelectorAll('[data-sprintpedia-supplier-debit]').forEach(form=>form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const target=event.currentTarget;
+    send(target,`/api/owner/sprintpedia/orders/${encodeURIComponent(target.dataset.sprintpediaSupplierDebit)}/supplier-debit`,{
+      verifiedSupplierDebit:Number(target.elements.verifiedSupplierDebit.value),evidenceReference:target.elements.evidenceReference.value,
+      ownerAttestedNoOtherBalanceActivity:target.elements.ownerAttestedNoOtherBalanceActivity.checked
+    });
+  }));
+  root.querySelectorAll('[data-sprintpedia-unknown-reconcile]').forEach(form=>form.addEventListener('submit',event=>{
+    event.preventDefault();
+    const target=event.currentTarget;
+    send(target,`/api/owner/sprintpedia/orders/${encodeURIComponent(target.dataset.sprintpediaUnknownReconcile)}/unknown-reconcile`,{
+      supplierOrderId:target.elements.supplierOrderId.value,evidenceReference:target.elements.evidenceReference.value,
+      ownerAttestedOrderMatch:target.elements.ownerAttestedOrderMatch.checked
+    });
+  }));
+})();
+</script>

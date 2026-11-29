@@ -98,7 +98,9 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            product.thumbnail_path as product_thumbnail_path,
            variant.icon_path as variant_icon_path,
            false as is_dwigital,
-           null::text as dwigital_supplier_status
+           null::text as dwigital_supplier_status,
+           false as is_sprintpedia,
+           null::text as sprintpedia_supplier_status
          from orders o
          join order_items oi
            on oi.order_id=o.id
@@ -143,13 +145,50 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            display.cover_path as product_thumbnail_path,
            null::text as variant_icon_path,
            true as is_dwigital,
-           digital.supplier_status as dwigital_supplier_status
+           digital.supplier_status as dwigital_supplier_status,
+           false as is_sprintpedia,
+           null::text as sprintpedia_supplier_status
          from orders o
          join dwigital_orders digital
            on digital.order_id=o.id
          left join dwigital_display_products display
            on display.provider_type=digital.provider_type
           and display.provider_product_id=digital.provider_product_id
+         where o.user_id=$1
+
+         UNION ALL
+
+         select
+           o.*,
+           (select payment.id from payments payment
+             where payment.order_id=o.id and payment.status='PENDING'
+               and lower(payment.provider)='buatqris'
+             order by payment.created_at desc,payment.id desc limit 1) as pending_payment_id,
+           (select lower(payment.provider) from payments payment
+             where payment.order_id=o.id and payment.status='PENDING'
+               and lower(payment.provider)='buatqris'
+             order by payment.created_at desc,payment.id desc limit 1) as pending_payment_provider,
+           sprint.order_id as order_item_id,
+           null::uuid as product_id,
+           sprint.product_name_snapshot as product_name,
+           null::uuid as variant_id,
+           sprint.service_name_snapshot as variant_label,
+           null::bigint as variant_amount,
+           sprint.retail_price_snapshot as unit_price,
+           1::integer as quantity,
+           sprint.retail_price_snapshot as line_total,
+           display.cover_path as product_thumbnail_path,
+           null::text as variant_icon_path,
+           false as is_dwigital,
+           null::text as dwigital_supplier_status,
+           true as is_sprintpedia,
+           sprint.supplier_status as sprintpedia_supplier_status
+         from orders o
+         join sprintpedia_orders sprint on sprint.order_id=o.id
+         left join sprintpedia_display_variants sprint_variant
+           on sprint_variant.service_id=sprint.service_id
+         left join sprintpedia_display_products display
+           on display.category_key=sprint_variant.category_key
          where o.user_id=$1
        ),
        page_items as (
@@ -187,6 +226,13 @@ async function countItemsForUser(userId){
              select count(*)
              from orders o
              join dwigital_orders digital on digital.order_id=o.id
+             where o.user_id=$1
+           )
+           +
+           (
+             select count(*)
+             from orders o
+             join sprintpedia_orders sprint on sprint.order_id=o.id
              where o.user_id=$1
            ) as count`,
         [userId]

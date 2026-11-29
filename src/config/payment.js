@@ -346,6 +346,32 @@ class XenditProvider{
 }
 
 
+function getBuatQrisReadiness(env={}, {paymentMode,requireBuyerFee=true,requireLive=true}={}) {
+  const blockers=[];
+  const providerName=String(env.PAYMENT_PROVIDER||'').toLowerCase();
+  if(providerName!=='buatqris') blockers.push('provider');
+  if(!String(env.BUATQRIS_ACCOUNT_ID||'').trim()) blockers.push('account_id');
+  if(String(env.BUATQRIS_SECRET_TOKEN||'').length<20) blockers.push('secret_token');
+  if(!String(env.BUATQRIS_SIGNING_SECRET||'')) blockers.push('signing_secret');
+  const feeMode=String(env.BUATQRIS_FEE_BY||'').toLowerCase();
+  if(requireBuyerFee ? feeMode!=='buyer' : !['buyer','user'].includes(feeMode)) blockers.push('fee_mode');
+
+  const effectiveMode=paymentMode===undefined
+    ?(env.BUATQRIS_TEST_MODE===false?'LIVE':'SANDBOX')
+    :String(paymentMode).toUpperCase();
+  if(requireLive ? effectiveMode!=='LIVE' : !['LIVE','SANDBOX'].includes(effectiveMode)) blockers.push('payment_mode');
+
+  let callback;
+  try{callback=new URL(String(env.BUATQRIS_CALLBACK_URL||''));}
+  catch{callback=null;}
+  if(!callback||callback.protocol!=='https:'||
+    callback.pathname.replace(/\/$/,'')!=='/api/payment/webhook/buatqris'){
+    blockers.push('callback_url');
+  }
+
+  return {ready:blockers.length===0,blockers:[...new Set(blockers)],paymentMode:effectiveMode};
+}
+
 class BuatQrisProvider {
   constructor(env) {
     this.env = env;
@@ -486,11 +512,14 @@ class BuatQrisProvider {
 
     const data = body.data || {};
     const reference = String(data.transaction_id || '');
+    const responseAmount = Number(data.amount);
     const totalAmount = Number(data.total_amount);
 
-    if (!reference || !Number.isSafeInteger(totalAmount) || totalAmount <= 0) {
+    if (!reference || !Number.isSafeInteger(responseAmount) ||
+        responseAmount !== requestedAmount || !Number.isSafeInteger(totalAmount) ||
+        totalAmount < responseAmount) {
       throw Object.assign(
-        new Error('Respons BuatQris tidak memiliki transaction_id/total_amount valid.'),
+        new Error('Respons BuatQris tidak memiliki amount/total_amount yang valid.'),
         {status:502, code:'BUATQRIS_INVALID_RESPONSE', expose:true}
       );
     }
@@ -523,7 +552,9 @@ class BuatQrisProvider {
       expiresAt: normalizeBuatQrisExpiry(data.expired_at),
       raw: {
         ...data,
+        amount:responseAmount,
         totalAmount,
+        feeBy,
         isTest,
         paymentUrl,
         qr_url: qrUrl,
@@ -699,7 +730,8 @@ class BuatQrisProvider {
       eventId,
       reference,
       orderId: null,
-      amount: isWithdrawal ? Number(p.amount) : Number(p.total_amount),
+      amount: Number(p.amount),
+      totalAmount: Number(p.total_amount),
       status,
       isTest,
       isWithdrawal,
@@ -792,5 +824,6 @@ module.exports = {
   BuatQrisProvider,
   resolvedPaymentUrl,
   paymentExpiryFallbackMinutes,
-  qrisMethodConflictsWithTestMode
+  qrisMethodConflictsWithTestMode,
+  getBuatQrisReadiness
 };

@@ -84,6 +84,7 @@ function createDwigitalPurchaseService(dependencies={}){
   );
   const display=dependencies.displayRepository||displayRepository;
   const orders=dependencies.repository||repository;
+  const telegram=dependencies.telegram||require('../telegram/order-notification.service');
   const generateOrderNumber=
     dependencies.generateOrderNumber||defaultOrderNumber;
   const encryptionKey=String(env.ENCRYPTION_KEY||'');
@@ -360,7 +361,7 @@ function createDwigitalPurchaseService(dependencies={}){
       encryptionKey
     );
 
-    return orders.createPurchase({
+    const created=await orders.createPurchase({
       userId,
       idempotencyKey,
       orderNumber:reference,
@@ -381,6 +382,14 @@ function createDwigitalPurchaseService(dependencies={}){
       maxPrice:supplierPrice,
       delivery
     });
+    if(!created?.duplicate){
+      await telegram.notifyCreatedOrder(created,[{
+        product_name:created.dwigitalOrder?.product_name||String(providerProduct.display_name||type),
+        variant_label:created.dwigitalOrder?.variant_name||String(variant.display_name||variant.source_name||supplier.name||variantId),
+        quantity:1
+      }]).catch(()=>false);
+    }
+    return created;
   }
 
 

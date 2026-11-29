@@ -31,7 +31,8 @@ function makeHarness(options={}){
   const calls={
     display:[],
     supplier:[],
-    purchase:[]
+    purchase:[],
+    notifications:[]
   };
 
   const variant={
@@ -82,7 +83,7 @@ function makeHarness(options={}){
           status:input.paymentMethod==='BALANCE'?'PAID':'PENDING',
           payment_method:input.paymentMethod
         },
-        duplicate:false
+        duplicate:options.duplicate===true
       };
     }
   };
@@ -109,6 +110,7 @@ function makeHarness(options={}){
           }
         },
         repository,
+        telegram:options.telegram||{notifyCreatedOrder:async(created,items)=>{calls.notifications.push({created,items});return true;}},
         generateOrderNumber:()=> 'JYR-20261124-ABC123'
       })
     : null;
@@ -165,6 +167,25 @@ test('Dwigital purchase memverifikasi harga supplier terbaru dan menyimpan targe
   assert.notEqual(saved.targetEncrypted,validInput.target);
   assert.equal(saved.target,undefined);
   assert.equal(saved.targetZone,undefined);
+});
+
+test('Dwigital sends one post-commit notification for new orders, skips duplicate and isolates Telegram errors',async()=>{
+  if(!assertFactory())return;
+  const sent=[];
+  const fresh=makeHarness({telegram:{notifyCreatedOrder:async(...args)=>{sent.push(args);return true;}}});
+  const result=await fresh.service.createOrder(validInput);
+  assert.equal(result.duplicate,false);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0][0].order.id,'order-test-1');
+  assert.equal(sent[0][1][0].product_name,'Mobile Legends');
+
+  const telegramError=makeHarness({telegram:{notifyCreatedOrder:async()=>{throw new Error('Telegram unavailable');}}});
+  assert.equal((await telegramError.service.createOrder(validInput)).order.id,'order-test-1');
+
+  const duplicate=makeHarness({duplicate:true,telegram:{notifyCreatedOrder:async()=>{throw new Error('Telegram unavailable');}}});
+  const duplicateResult=await duplicate.service.createOrder(validInput);
+  assert.equal(duplicateResult.duplicate,true);
+  assert.equal(duplicate.calls.notifications.length,0);
 });
 
 test('Dwigital purchase menolak harga modal terbaru yang melebihi harga jual',async()=>{
@@ -565,11 +586,13 @@ test('Dwigital payment webhook preserves local cart and starts fulfillment after
   );
 
   assert.match(payment,/const isDwigitalOrder\s*=\s*Boolean/);
-  assert.match(payment,/if\(!isDwigitalOrder\)\s*\{\s*await carts\.clear/);
+  assert.match(payment,/if\(!isDwigitalOrder&&!isSprintpediaOrder\)\s*\{\s*await carts\.clear/);
   assert.match(payment,/title:'Pesanan sedang diproses'/);
   assert.match(payment,/createDwigitalPurchaseService/);
   assert.match(payment,/fulfillOrder\(result\.orderId\)/);
   assert.match(payment,/isDwigitalOrder\s*&&\s*current==='PAID'/);
+  assert.match(payment,/isSprintpediaOrder\s*&&\s*current==='PAID'/);
+  assert.match(payment,/markPaymentVerified\(result\.orderId\)/);
 });
 
 test('Dwigital API detail avoids returning encrypted persistence fields',()=>{
