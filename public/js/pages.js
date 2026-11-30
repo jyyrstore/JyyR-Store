@@ -209,7 +209,7 @@
       if(!service)return;
 
       const sourceLines=cleanProviderText(service.dataset.description||'')
-        .replace(/\s+(?=(?:target|start|speed|refill|catatan|notes?)\s*:)/gi,'\n')
+        .replace(/\s+(?=(?:target|start|speed|refill|quality|catatan|notes?)\s*:)/gi,'\n')
         .split(/\r\n|\n|\r/);
       const noteStart=sourceLines.findIndex(line=>/^\s*(?:catatan|notes?)\s*:/i.test(line));
       const mainLines=noteStart<0?sourceLines:[...sourceLines.slice(0,noteStart)];

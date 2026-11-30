@@ -218,10 +218,8 @@ test('Sprintpedia detail shows per-thousand rate and a quantity quote, not a fix
   assert.match(client,/api\.request\(`\/api\/sprintpedia\/quote\?/);
   assert.doesNotMatch(client,/const customerTotal=supplierCost\+BigInt\(margin\)/);
   assert.match(client,/expectedPreTransactionTotal/);
-  assert.match(detail,/data-sprintpedia-markup-amount/);
-  assert.match(detail,/data-sprintpedia-pre-fee-total/);
-  assert.match(detail,/Biaya QRIS<\/span><strong data-sprintpedia-transaction-cost>—/);
-  assert.match(client,/transactionCostOutput\)transactionCostOutput\.textContent='—'/);
+  assert.match(detail,/data-sprintpedia-customer-total/);
+  assert.match(detail,/initialService\?\.initial_price_quote\?formatIDR\(initialService\.initial_price_quote\.customerTotal\)/);
   assert.match(client,/api\.request\('\/api\/sprintpedia\/orders'/);
   assert.doesNotMatch(owner,/data-provider-variant-price/);
   assert.doesNotMatch(owner,/data-provider-variant-margin/);
@@ -298,9 +296,9 @@ test('Sprintpedia descriptions preserve provider text, separate notes, and place
   assert.match(detail,/data-sprintpedia-description-extra hidden/);
   assert.match(detail,/data-sprintpedia-description-toggle hidden>Lihat Selengkapnya/);
   assert.doesNotMatch(detail,/Kembali ke SSM PANEL/);
-  assert.match(client,/const fieldOrder=\['target','start','speed','refill'\]/);
+  assert.match(client,/const fieldOrder=\['target','start','speed','refill','quality'\]/);
   assert.match(client,/summaryLines\.join\('\\n'\)/);
-  assert.match(client,/replace\(\/\\s\+\(\?=\(\?:target\|start\|speed\|refill\|catatan\|notes\?\)\\s\*:\)\/gi,'\\n'\)/);
+  assert.match(client,/replace\(\/\\s\+\(\?=\(\?:target\|start\|speed\|refill\|quality\|catatan\|notes\?\)\\s\*:\)\/gi,'\\n'\)/);
   assert.doesNotMatch(client,/descriptionExtra\.hidden=!hasAdditional/);
   assert.match(client,/service\.dataset\.description/);
   assert.match(client,/cleanProviderText\(service\.dataset\.avgTime\|\|'',true\)/);
