@@ -712,10 +712,17 @@ test('Dwigital order detail uses owner-scoped decrypted supplier result',()=>{
   assert.ok(serviceCall>=0&&paymentGate>serviceCall);
   assert.match(handler,/dwigitalOrder/);
   assert.match(handler,/findLatestForOrderForUser/);
-  assert.match(detailView,/<% if\(dwigitalOrder\)\{ %>/);
+  assert.match(detailView,/<% if\(typeof dwigitalOrder!=='undefined'&&dwigitalOrder\)\{ %>/);
   assert.match(detailView,/supplier_accounts/);
   assert.match(detailView,/supplier_note/);
   assert.match(detailView,/targetZone/);
+});
+
+test('order detail template safely renders order types without optional supplier locals',()=>{
+  const detailView=read('views/pages/order-detail.ejs');
+
+  assert.match(detailView,/typeof dwigitalOrder\s*!==\s*'undefined'\s*&&\s*dwigitalOrder/);
+  assert.match(detailView,/typeof sprintpediaOrder\s*!==\s*'undefined'\s*&&\s*sprintpediaOrder/);
 });
 
 test('Owner provider-products page uses existing protected owner routing',()=>{

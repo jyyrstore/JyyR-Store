@@ -1,4 +1,6 @@
 const TOPUP_DELTA_MISMATCH='SPRINTPEDIA_TOPUP_DELTA_MISMATCH';
+const {toProviderBalanceUnits}=require('./provider-balance.service');
+const SUPPLIER_BALANCE_SYNC_INTERVAL_MS=5*60*1000;
 
 async function withSupplierProcessorLease(repository,work){
   if(typeof repository?.acquireSupplierProcessorLock!=='function')return work();
@@ -6,6 +8,39 @@ async function withSupplierProcessorLease(repository,work){
   if(!token)throw Object.assign(new Error('Pemrosesan saldo Sprintpedia sedang berjalan.'),{code:'SPRINTPEDIA_PROCESSOR_BUSY',status:409});
   try{return await work();}
   finally{await repository.releaseSupplierProcessorLock(token).catch(()=>{});}
+}
+
+async function syncSprintpediaSupplierBalance({provider,repository,now=Date.now(),minimumIntervalMs=SUPPLIER_BALANCE_SYNC_INTERVAL_MS}={}){
+  if(typeof provider?.getProfile!=='function'||
+    typeof repository?.getSupplierBalanceSyncState!=='function'||
+    typeof repository?.recordAutomaticSupplierBalanceSnapshot!=='function'){
+    throw Object.assign(new Error('Sinkronisasi saldo Sprintpedia tidak tersedia.'),{code:'SPRINTPEDIA_BALANCE_SYNC_UNAVAILABLE',status:503});
+  }
+  const hasLease=typeof repository.acquireSupplierProcessorLock==='function';
+  const leaseToken=hasLease?await repository.acquireSupplierProcessorLock({leaseSeconds:120}):null;
+  if(hasLease&&!leaseToken)return {synced:false,state:'processor_locked'};
+  try{
+    const state=await repository.getSupplierBalanceSyncState();
+    if(!state)return {synced:false,state:'capital_state_missing'};
+    if(Number(state.active_reservations)>0)return {synced:false,state:'active_reservations'};
+    if(Number(state.pending_manual_topups)>0)return {synced:false,state:'pending_manual_topup'};
+    const lastSync=Date.parse(state.last_reconciled_at||'');
+    if(state.reconciliation_status==='READY'&&Number.isFinite(lastSync)&&
+      Number(now)-lastSync<minimumIntervalMs){
+      return {synced:false,state:'not_due'};
+    }
+    const profile=await provider.getProfile();
+    const observedBalance=toProviderBalanceUnits(profile?.balance);
+    if(observedBalance===null){
+      throw Object.assign(new Error('Saldo provider Sprintpedia tidak valid.'),{code:'SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED',status:503});
+    }
+    return repository.recordAutomaticSupplierBalanceSnapshot({
+      observedBalance,
+      exactBalance:Number(profile.balance)
+    });
+  }finally{
+    if(leaseToken)await repository.releaseSupplierProcessorLock(leaseToken).catch(()=>{});
+  }
 }
 
 function requirePositiveInteger(value,name){
@@ -100,7 +135,7 @@ async function prepareManualSprintpediaTopUp({input={},actorUserId,provider,repo
   }
   return withSupplierProcessorLease(repository,async()=>{
     const profile=await provider.getProfile();
-    const balanceBefore=requireNonNegativeInteger(profile?.balance,'Saldo Sprintpedia');
+    const balanceBefore=requireNonNegativeInteger(toProviderBalanceUnits(profile?.balance),'Saldo Sprintpedia');
     return repository.prepareManualTopUp({idempotencyKey,expectedAmount,balanceBefore,actorUserId});
   });
 }
@@ -117,7 +152,7 @@ async function confirmManualSprintpediaTopUp({id,input={},actorUserId,provider,r
     const profile=await provider.getProfile();
     const validation=validateManualTopUp({
       expectedAmount:Number(pending.expected_amount),reportedAmount:input.reportedAmount,
-      balanceBefore:Number(pending.balance_before),balanceAfter:profile?.balance,
+      balanceBefore:Number(pending.balance_before),balanceAfter:toProviderBalanceUnits(profile?.balance),
       evidenceReference:input.evidenceReference,ownerAttestedNoOtherBalanceActivity:input.ownerAttestedNoOtherBalanceActivity
     });
     const result=await repository.confirmManualTopUp({id,reportedAmount:validation.reportedAmount,balanceAfter:validation.balanceAfter,
@@ -152,7 +187,7 @@ async function reconcileAmbiguousSupplierSubmission({orderId,input={},actorUserI
     throw Object.assign(new Error('Sprintpedia belum dapat mengonfirmasi ID order tersebut; status tetap unknown.'),{code:'SPRINTPEDIA_UNKNOWN_PROVIDER_STATUS',status:409});
   }
   const profile=await provider.getProfile();
-  const observedBalanceAfter=requireNonNegativeInteger(profile?.balance,'Saldo Sprintpedia');
+    const observedBalanceAfter=requireNonNegativeInteger(toProviderBalanceUnits(profile?.balance),'Saldo Sprintpedia');
   const result=await repository.attachVerifiedUnknownSupplierOrder({orderId,actorUserId,supplierOrderId,providerStatus,
     observedBalanceAfter,evidenceReference:input.evidenceReference,ownerAttestedOrderMatch:input.ownerAttestedOrderMatch});
   if(typeof telegram?.notifySprintpediaFinancialEvent==='function'){
@@ -163,4 +198,5 @@ async function reconcileAmbiguousSupplierSubmission({orderId,input={},actorUserI
 }
 
 module.exports={validateManualTopUp,availableSupplierCapital,orderPendingCapitalFifo,calculateVerifiedProfit,
+  syncSprintpediaSupplierBalance,SUPPLIER_BALANCE_SYNC_INTERVAL_MS,
   prepareManualSprintpediaTopUp,confirmManualSprintpediaTopUp,reconcileAmbiguousSupplierSubmission,withSupplierProcessorLease};

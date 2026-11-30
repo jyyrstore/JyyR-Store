@@ -2,7 +2,8 @@ const {providerError}=require('./sprintpedia.service');
 const defaultRepository=require('../../repositories/sprintpedia-orders.repository');
 const defaultCatalogRepository=require('../../repositories/sprintpedia-catalog.repository');
 const {loadEnv}=require('../../config/env');
-const {getBuatQrisReadiness}=require('../../config/payment');
+const {toProviderBalanceUnits}=require('./provider-balance.service');
+const {getBuatQrisReadiness,isValidBuatQrisAmount}=require('../../config/payment');
 const {encrypt,decrypt,randomId}=require('../../utils/crypto');
 
 function orderError(code,message,status=400){
@@ -26,6 +27,7 @@ function cleanText(value,name,maxLength){
 }
 
 const SPRINTPEDIA_MARKUP_PERCENT=50;
+const SPRINTPEDIA_WALLET_CONFIRMATION_TIMEOUT_MS=5*60*1000;
 
 function calculateOrderPrice(service,quantity,{transactionCost=0}={}){
   const supplierPrice=Number(service?.supplier_price??service?.price);
@@ -197,6 +199,11 @@ function createSprintpediaPurchaseService(dependencies={}){
       source_active:service.source_active,display_active:service.variant_active
     },input);
     const baseQuote=calculateOrderPrice(service,parameters.quantity);
+    if(method==='GATEWAY'&&String(env.PAYMENT_PROVIDER||'').toLowerCase()==='buatqris'&&
+      !isValidBuatQrisAmount(baseQuote.customerTotal)){
+      throw orderError('BUATQRIS_INVALID_AMOUNT',
+        'Nominal QRIS minimum Rp1.000. Pilih Wallet atau tingkatkan quantity layanan.',400);
+    }
     const expectedPreTransactionTotal=Number(input.expectedPreTransactionTotal);
     if(!Number.isSafeInteger(expectedPreTransactionTotal)||expectedPreTransactionTotal!==baseQuote.preTransactionTotal){
       throw orderError('SPRINTPEDIA_PRICE_CHANGED','Harga layanan berubah. Periksa estimasi terbaru sebelum checkout.',409);
@@ -227,13 +234,32 @@ function createSprintpediaPurchaseService(dependencies={}){
         customerTotal:Number(snapshot.retail_price_snapshot),
         netProfit:Number(snapshot.retail_price_snapshot)-Number(snapshot.supplier_cost_snapshot)-Number(snapshot.transaction_cost_snapshot)
       };
-      const payment=method==='GATEWAY'
-        ?await paymentRepository.findLatestForOrderForUser(created.order.id,userId)
-        :null;
-      return {...created,quote:storedQuote,payment,fulfillment:null};
+      let payment=null;
+      if(method==='GATEWAY'){
+        payment=await paymentRepository.findLatestForOrderForUser(created.order.id,userId);
+        if(!payment){
+          payment=await payments.createForOrder(userId,created.order,
+            String(input.returnUrl||'/orders'),{paymentMode:'LIVE'});
+        }
+      }
+      let fulfillment=null;
+      const paidAt=Date.parse(snapshot.paid_at);
+      const resumableWalletOrder=method==='BALANCE'&&snapshot.payment_method==='BALANCE'&&
+        snapshot.status==='PAID'&&['not_submitted','pending_balance'].includes(snapshot.submission_state)&&
+        Number.isFinite(paidAt)&&Date.now()-paidAt<SPRINTPEDIA_WALLET_CONFIRMATION_TIMEOUT_MS;
+      if(resumableWalletOrder){
+        await orders.markPaymentVerified(snapshot.id);
+        try{
+          fulfillment=await fulfillPaidSupplierOrder({orderId:snapshot.id,repository:orders,provider});
+        }catch(error){
+          fulfillment={submitted:false,state:'deferred',code:error.code||'SPRINTPEDIA_FULFILLMENT_DEFERRED'};
+        }
+      }
+      return {...created,quote:storedQuote,payment,fulfillment};
     }
     if(method==='BALANCE'){
       await telegram.notifyCreatedOrder(created,[{
+        order_type:'sprintpedia',service_id:service.service_id,target:parameters.target,
         service_name:service.display_name||service.service_name||service.name||`Sprintpedia ${service.service_id}`,
         quantity:parameters.quantity
       }]).catch(()=>false);
@@ -252,6 +278,7 @@ function createSprintpediaPurchaseService(dependencies={}){
     if(Number.isSafeInteger(finalTotal)&&finalTotal>=baseQuote.preTransactionTotal){
       const finalOrder={...created,order:{...created.order,total:finalTotal}};
       await telegram.notifyCreatedOrder(finalOrder,[{
+        order_type:'sprintpedia',service_id:service.service_id,target:parameters.target,
         service_name:service.display_name||service.service_name||service.name||`Sprintpedia ${service.service_id}`,
         quantity:parameters.quantity
       }]).catch(()=>false);
@@ -319,7 +346,7 @@ async function fulfillPaidSupplierOrder({orderId,repository,provider}={}){
       let balanceAfterRejection=null;
       try{
         const profile=await provider.getProfile();
-        if(Number.isSafeInteger(profile?.balance))balanceAfterRejection=profile.balance;
+        balanceAfterRejection=toProviderBalanceUnits(profile?.balance);
       }catch{
         // Without a post-rejection balance snapshot, the submission stays unknown.
       }
@@ -333,7 +360,7 @@ async function fulfillPaidSupplierOrder({orderId,repository,provider}={}){
     let observedBalanceAfter=null;
     try{
       observedBalanceAfter=await provider.getProfile().then(profile=>
-        Number.isSafeInteger(profile?.balance)&&profile.balance>=0?profile.balance:null
+        toProviderBalanceUnits(profile?.balance)
       ).catch(()=>null);
       await repository.markSupplierSubmitted({
         orderId,supplierOrderId:result.supplierOrderId,supplierChargeRaw:result.supplierChargeRaw,
@@ -360,13 +387,14 @@ async function verifySupplierBalance(provider,requiredAmount){
   catch{
     throw providerError('SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED','Saldo deposit Sprintpedia tidak dapat diverifikasi.',503);
   }
-  if(!Number.isSafeInteger(profile?.balance)||profile.balance<0){
+  const availableBalance=toProviderBalanceUnits(profile?.balance);
+  if(availableBalance===null){
     throw providerError('SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED','Saldo deposit Sprintpedia tidak dapat diverifikasi.',503);
   }
-  if(profile.balance<requiredAmount){
+  if(availableBalance<requiredAmount){
     throw providerError('SPRINTPEDIA_PROVIDER_BALANCE_INSUFFICIENT','Saldo deposit Sprintpedia tidak mencukupi untuk pesanan ini.',409);
   }
-  return profile.balance;
+  return availableBalance;
 }
 
 async function reconcilePaidPendingBalanceOrders({repository,provider,now=Date.now(),limit=25}={}){
@@ -385,7 +413,7 @@ async function reconcilePaidPendingBalanceOrders({repository,provider,now=Date.n
         const result=await fulfillPaidSupplierOrder({orderId:row.order_id,repository,provider});
         if(result.submitted)submitted++;
         else pending++;
-      }else if(Date.parse(row.payment_verified_at)+30*60*1000<=Number(now)){
+      }else if(Date.parse(row.balance_shortage_at)+30*60*1000<=Number(now)){
         const result=await repository.refundExpiredPendingBalance(row.order_id);
         if(result?.refunded)refunded++;
         else pending++;
@@ -495,6 +523,7 @@ async function getSupplierOrderForUser({orderId,userId,repository=defaultReposit
     order_status:row.order_status,paid_at:row.paid_at,
     order_created_at:row.order_created_at,service_id:row.service_id,
     product_name_snapshot:row.product_name_snapshot,
+    sprintpedia_platform_name:row.sprintpedia_platform_name||null,
     service_name_snapshot:row.service_name_snapshot,
     provider_type_snapshot:row.provider_type_snapshot,
     quantity:Number(row.quantity),submission_state:row.submission_state,

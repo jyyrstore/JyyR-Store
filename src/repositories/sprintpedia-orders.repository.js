@@ -2,6 +2,7 @@ const {query,withTransaction}=require('../config/database');
 const {decrypt}=require('../utils/crypto');
 const {loadEnv}=require('../config/env');
 const wallet=require('./wallet.repository');
+const {notifySprintpediaFinancialEvent}=require('../services/sprintpedia/financial-notification.service');
 
 function stateError(code,message,status=409){
   return Object.assign(new Error(message),{code,status,expose:false});
@@ -91,10 +92,10 @@ async function createLocalOrder(input={}){
       balanceBefore=Number(lockedWallet.balance);
       if(balanceBefore<retailPriceSnapshot)throw stateError('INSUFFICIENT_BALANCE','Saldo Wallet JYYR tidak mencukupi.',400);
     }
-    const order=(await client.query(
+    let order=(await client.query(
       `insert into orders(order_number,user_id,subtotal,total,payment_method,status,idempotency_key,paid_at)
-       values($1,$2,$3,$3,$4,$5,$6,case when $4='BALANCE' then now() else null end) returning *`,
-      [orderNumber,userId,retailPriceSnapshot,paymentMethod,paymentMethod==='BALANCE'?'PAID':'PENDING',idempotencyKey]
+       values($1,$2,$3,$3,$4,'PENDING',$5,null) returning *`,
+      [orderNumber,userId,retailPriceSnapshot,paymentMethod,idempotencyKey]
     )).rows[0];
     await createForOrder({orderId:order.id,serviceId,targetEncrypted,customCommentsEncrypted,quantity,
       supplierCostSnapshot,transactionCostSnapshot,marginSnapshot,retailPriceSnapshot,markupPercentageSnapshot},client);
@@ -107,9 +108,15 @@ async function createLocalOrder(input={}){
         [lockedWallet.id,userId,retailPriceSnapshot,balanceBefore,after,orderNumber,
           JSON.stringify({orderId:order.id,provider:'sprintpedia'})]
       );
+      order=(await client.query(
+        `update orders set status='PAID',paid_at=now(),updated_at=now()
+         where id=$1 and status='PENDING' returning *`,[order.id]
+      )).rows[0];
+      if(!order)throw stateError('SPRINTPEDIA_WALLET_PAYMENT_STATE_INVALID','Status pembayaran wallet tidak dapat diperbarui.');
     }
     return {order,duplicate:false};
   });
+  return result;
 }
 
 async function markPaymentVerified(orderId){
@@ -118,7 +125,7 @@ async function markPaymentVerified(orderId){
       `select id,status,paid_at,payment_method,order_number,s.payment_verified_at,
          exists(select 1 from payments payment where payment.order_id=orders.id and payment.status='PAID') gateway_paid,
          exists(select 1 from wallet_transactions tx where tx.reference=orders.order_number and tx.type='PURCHASE' and tx.status='COMPLETED') wallet_paid
-       from orders left join sprintpedia_orders s on s.order_id=orders.id where id=$1 for update of orders,s`,[orderId]
+       from orders join sprintpedia_orders s on s.order_id=orders.id where orders.id=$1 for update of orders,s`,[orderId]
     )).rows[0];
     if(!order||order.status!=='PAID'||!order.paid_at||
       !(order.gateway_paid||order.wallet_paid)){
@@ -128,10 +135,12 @@ async function markPaymentVerified(orderId){
       `select amount,raw_reference from payments where order_id=$1 and status='PAID' order by paid_at desc nulls last limit 1`,[orderId]
     )).rows[0];
     const settlement=payment?.raw_reference?.settlement||null;
-    const amount=Number(settlement?.amount??payment?.amount);
-    const totalAmount=Number(settlement?.total_amount??payment?.raw_reference?.totalAmount??payment?.raw_reference?.total_amount);
-    const actualFee=Number.isSafeInteger(amount)&&Number.isSafeInteger(totalAmount)&&totalAmount>=amount
-      ?totalAmount-amount:null;
+    const amount=payment?Number(settlement?.amount??payment.amount):null;
+    const totalAmount=payment?Number(settlement?.total_amount??payment.raw_reference?.totalAmount??payment.raw_reference?.total_amount):null;
+    if(payment&&(!Number.isSafeInteger(amount)||amount<0||!Number.isSafeInteger(totalAmount)||totalAmount<amount)){
+      throw stateError('SPRINTPEDIA_PAYMENT_SETTLEMENT_INVALID','Data settlement pembayaran Sprintpedia tidak valid.',409);
+    }
+    const actualFee=payment?totalAmount-amount:null;
     const updated=await client.query(
       `update sprintpedia_orders set payment_verified_at=coalesce(payment_verified_at,$2),
          transaction_cost_snapshot=coalesce($3,transaction_cost_snapshot),updated_at=now()
@@ -139,7 +148,7 @@ async function markPaymentVerified(orderId){
     );
     if(!updated.rowCount)throw stateError('SPRINTPEDIA_ORDER_NOT_FOUND','Order SSM Panel tidak ditemukan.',404);
     const markup=Number((await client.query('select margin_snapshot from sprintpedia_orders where order_id=$1',[orderId])).rows[0]?.margin_snapshot)||0;
-    await client.query(
+    if(payment)await client.query(
       `insert into sprintpedia_profit_ledger(order_id,payment_id,expected_markup,payment_amount,payment_total_amount,payment_admin_fee,payment_credit_amount,payment_transaction_id,profit_status)
        select $1,p.id,$2,$3,$4,$5,$6,p.reference,'PENDING_RECONCILIATION'
        from payments p where p.order_id=$1 and p.status='PAID' order by p.paid_at desc nulls last limit 1
@@ -156,8 +165,7 @@ async function markPaymentVerified(orderId){
   });
   if(result){
     const order=(await query('select order_number from orders where id=$1',[orderId])).rows[0];
-    await require('../services/telegram/order-notification.service')
-      .notifySprintpediaFinancialEvent({event:'settlement_pending',orderNumber:order?.order_number}).catch(()=>false);
+    await notifySprintpediaFinancialEvent({event:'settlement_pending',orderNumber:order?.order_number});
   }
   return result;
 }
@@ -165,8 +173,17 @@ async function markPaymentVerified(orderId){
 async function findForUser(orderId,userId){
   const result=await query(
     `select o.id order_id,o.order_number,o.user_id,o.total,o.status order_status,
-       o.payment_method,o.paid_at,o.created_at order_created_at,s.*
+       o.payment_method,o.paid_at,o.created_at order_created_at,s.*,
+       coalesce(platform.name,catalog_platform.name) sprintpedia_platform_name
      from orders o join sprintpedia_orders s on s.order_id=o.id
+     left join sprintpedia_display_variants display_variant on display_variant.service_id=s.service_id
+     left join sprintpedia_display_products display_product on display_product.category_key=display_variant.category_key
+     left join sprintpedia_display_categories platform on platform.category_key=display_product.platform_category_key
+     left join sprintpedia_catalog catalog on catalog.service_id=s.service_id
+     left join sprintpedia_display_categories service_category
+       on service_category.provider_category=catalog.provider_category and service_category.is_platform=false
+     left join sprintpedia_display_categories catalog_platform
+       on catalog_platform.category_key=service_category.platform_key
      where o.id=$1 and o.user_id=$2 limit 1`,[orderId,userId]
   );
   return result.rows[0]||null;
@@ -264,8 +281,7 @@ async function markSupplierSubmitted({orderId,supplierOrderId,supplierChargeRaw,
     await client.query("update orders set status='PROCESSING',updated_at=now() where id=$1 and status='PAID'",[orderId]);
     return (await client.query('select order_number from orders where id=$1',[orderId])).rows[0];
   });
-  await require('../services/telegram/order-notification.service')
-    .notifySprintpediaFinancialEvent({event:'processing',orderNumber:result?.order_number,supplierOrderId:id}).catch(()=>false);
+  await notifySprintpediaFinancialEvent({event:'processing',orderNumber:result?.order_number,supplierOrderId:id});
   return result;
 }
 
@@ -288,43 +304,145 @@ async function markSubmissionUnknown({orderId,errorCode,supplierOrderId,observed
 
 async function markSupplierPendingBalance({orderId,errorCode}={}){
   const result=await withTransaction(async client=>{
+    const current=(await client.query(
+      `select balance_shortage_at from sprintpedia_orders where order_id=$1 and submission_state='submitting' for update`,
+      [orderId]
+    )).rows[0];
+    if(!current)throw stateError('SPRINTPEDIA_SUBMISSION_STATE_INVALID','Transisi saldo provider tidak valid.');
     const result=await client.query(
-      `update sprintpedia_orders set submission_state='pending_balance',last_error_code=$2,updated_at=now()
+      `update sprintpedia_orders set submission_state='pending_balance',
+         balance_shortage_at=coalesce(balance_shortage_at,now()),last_error_code=$2,updated_at=now()
        where order_id=$1 and submission_state='submitting' returning order_id`,[orderId,String(errorCode||'SPRINTPEDIA_PROVIDER_BALANCE_INSUFFICIENT').slice(0,96)]
     );
-    if(!result.rowCount)throw stateError('SPRINTPEDIA_SUBMISSION_STATE_INVALID','Transisi saldo provider tidak valid.');
+    if(!result.rowCount)return null;
     await client.query(
       `update sprintpedia_supplier_reservations set reservation_status='RELEASED',reconciled_at=now(),updated_at=now()
        where order_id=$1 and reservation_status='ACTIVE'`,[orderId]
     );
-    await client.query(
+    if(!current.balance_shortage_at)await client.query(
       `insert into sprintpedia_financial_audit_events(order_id,event_type,metadata) values($1,'SPRINTPEDIA_PENDING_BALANCE','{}'::jsonb)`,[orderId]
     );
-    return (await client.query('select order_number from orders where id=$1',[orderId])).rows[0];
+    return {...(await client.query('select order_number from orders where id=$1',[orderId])).rows[0],firstShortage:!current.balance_shortage_at};
   });
-  await require('../services/telegram/order-notification.service')
-    .notifySprintpediaFinancialEvent({event:'pending_balance',orderNumber:result?.order_number}).catch(()=>false);
+  if(result?.firstShortage)await notifySprintpediaFinancialEvent({event:'pending_balance',orderNumber:result?.order_number});
 }
 
 async function listPaidOrdersPendingBalance({limit=25}={}){
   const cap=Math.max(1,Math.min(100,Number(limit)||25));
   return (await query(
-    `select s.order_id,s.supplier_cost_snapshot,s.payment_verified_at
+    `select s.order_id,s.supplier_cost_snapshot,s.payment_verified_at,s.balance_shortage_at
      from sprintpedia_orders s join orders o on o.id=s.order_id
-     where o.status='PAID' and s.payment_verified_at is not null
+     where o.status='PAID' and s.payment_verified_at is not null and s.balance_shortage_at is not null
        and s.submission_state='pending_balance' and s.supplier_order_id is null
      order by s.payment_verified_at asc,s.order_id asc limit $1`,[cap]
   )).rows;
 }
 
+async function refundUnconfirmedWalletOrders({limit=25}={}){
+  const cap=Math.max(1,Math.min(100,Number(limit)||25));
+  const leaseToken=await module.exports.acquireSupplierProcessorLock({leaseSeconds:120});
+  if(!leaseToken)return {scanned:0,refunded:0,skipped:0,locked:true};
+  try{
+    const candidates=(await query(
+      `select s.order_id from sprintpedia_orders s
+       join orders o on o.id=s.order_id
+       where o.payment_method='BALANCE' and o.status in ('PAID','FAILED','PROCESSING')
+         and o.paid_at<=now()-interval '5 minutes'
+         and s.supplier_order_id is null
+         and s.submission_state in ('not_submitted','pending_balance','rejected')
+         and exists(select 1 from wallet_transactions tx where tx.reference=o.order_number
+           and tx.type='PURCHASE' and tx.status='COMPLETED')
+       order by o.paid_at asc,o.id asc limit $1`,[cap]
+    )).rows;
+    let refunded=0,skipped=0;
+    for(const candidate of candidates){
+      const didRefund=await withTransaction(async client=>{
+        const row=(await client.query(
+          `select o.id,o.user_id,o.order_number,o.total,o.status,o.payment_method,o.paid_at,
+             s.submission_state,s.supplier_order_id,s.supplier_status
+           from orders o join sprintpedia_orders s on s.order_id=o.id
+           where o.id=$1 for update of o,s`,[candidate.order_id]
+        )).rows[0];
+        if(!row||row.payment_method!=='BALANCE'||!['PAID','FAILED','PROCESSING'].includes(row.status)||row.supplier_order_id||
+          !['not_submitted','pending_balance','rejected'].includes(row.submission_state)||
+          !row.paid_at||Date.parse(row.paid_at)>Date.now()-5*60*1000)return false;
+        const duplicate=(await client.query(
+          "select id from refunds where order_id=$1 and status='COMPLETED' limit 1",[row.id]
+        )).rows[0];
+        if(duplicate){
+          await client.query("update orders set status='REFUNDED',updated_at=now() where id=$1 and status in ('PAID','FAILED','PROCESSING')",[row.id]);
+          await client.query("update sprintpedia_orders set submission_state='refunded',updated_at=now() where order_id=$1 and supplier_order_id is null",[row.id]);
+          return false;
+        }
+        const amount=Number(row.total);
+        if(!Number.isSafeInteger(amount)||amount<=0)throw stateError('SPRINTPEDIA_WALLET_REFUND_AMOUNT_INVALID','Nominal refund wallet Sprintpedia tidak valid.',409);
+        await wallet.ensure(client,row.user_id);
+        const walletRow=(await client.query('select * from wallets where user_id=$1 for update',[row.user_id])).rows[0];
+        const before=Number(walletRow?.balance),after=before+amount;
+        if(!walletRow||!Number.isSafeInteger(before)||before<0||!Number.isSafeInteger(after)){
+          throw stateError('SPRINTPEDIA_WALLET_REFUND_BALANCE_INVALID','Saldo wallet tidak valid untuk refund Sprintpedia.',409);
+        }
+        const refund=(await client.query(
+          `insert into refunds(order_id,payment_id,user_id,amount,reason,status,created_by)
+           values($1,null,$2,$3,$4,'COMPLETED',null) returning id`,
+          [row.id,row.user_id,amount,'Sprintpedia tidak mengonfirmasi order dalam 5 menit.']
+        )).rows[0];
+        await client.query('update wallets set balance=$2,updated_at=now() where user_id=$1',[row.user_id,after]);
+        await client.query(
+          `insert into wallet_transactions(wallet_id,user_id,type,amount,balance_before,balance_after,reference,status,reason,metadata)
+           values($1,$2,'REFUND',$3,$4,$5,$6,'COMPLETED',$7,$8::jsonb)`,
+          [walletRow.id,row.user_id,amount,before,after,row.order_number,'Refund timeout Sprintpedia',
+            JSON.stringify({orderId:row.id,refundId:refund.id,provider:'sprintpedia',submissionState:row.submission_state,
+              supplierOrderId:null,holdMinutes:5,reason:'SPRINTPEDIA_ORDER_CONFIRMATION_TIMEOUT'})]
+        );
+        const changed=(await client.query(
+          "update orders set status='REFUNDED',updated_at=now() where id=$1 and status in ('PAID','FAILED','PROCESSING') returning id",[row.id]
+        )).rowCount;
+        if(!changed)throw stateError('SPRINTPEDIA_WALLET_REFUND_STATE_INVALID','Status order berubah selama refund.',409);
+        await client.query(
+          `update sprintpedia_orders set submission_state='refunded',supplier_status='failed',
+             last_error_code='SPRINTPEDIA_ORDER_CONFIRMATION_TIMEOUT',updated_at=now()
+           where order_id=$1 and supplier_order_id is null`,[row.id]
+        );
+        await client.query(
+          `insert into sprintpedia_financial_audit_events(order_id,event_type,metadata)
+           values($1,'SPRINTPEDIA_WALLET_CONFIRMATION_TIMEOUT_REFUND',$2::jsonb)`,
+          [row.id,JSON.stringify({refundId:refund.id,amount,submissionState:row.submission_state,
+            holdMinutes:5,refundedAt:new Date().toISOString()})]
+        );
+        await require('../services/notification/notification.service').notify(row.user_id,{
+          type:'PAYMENT',title:'Refund berhasil',
+          body:`Order ${row.order_number} belum dikonfirmasi Sprintpedia dalam 5 menit. Rp${amount.toLocaleString('id-ID')} dikreditkan kembali ke Wallet JYYR.`,
+          link:`/orders/${row.id}`
+        },client);
+        await client.query(
+          `insert into activity_logs(action,entity_type,entity_id,metadata)
+           values('SPRINTPEDIA_WALLET_CONFIRMATION_TIMEOUT_REFUND','order',$1,$2::jsonb)`,
+          [row.id,JSON.stringify({refundId:refund.id,amount,previousSubmissionState:row.submission_state,
+            previousStatus:row.status,holdMinutes:5,supplierOrderId:null})]
+        );
+        return true;
+      });
+      if(didRefund)refunded++;
+      else skipped++;
+    }
+    return {scanned:candidates.length,refunded,skipped};
+  }finally{
+    await module.exports.releaseSupplierProcessorLock(leaseToken).catch(()=>{});
+  }
+}
+
 async function refundExpiredPendingBalance(orderId){
+  const leaseToken=await module.exports.acquireSupplierProcessorLock({leaseSeconds:120});
+  if(!leaseToken)return {refunded:false,locked:true};
+  try{
   const result=await withTransaction(async client=>{
     const row=(await client.query(
       `select o.*,s.submission_state,s.payment_verified_at,s.supplier_order_id,s.supplier_status,
          p.id payment_id,p.amount payment_amount,p.raw_reference payment_raw_reference
        from orders o join sprintpedia_orders s on s.order_id=o.id
        left join lateral (select id,amount,raw_reference from payments where order_id=o.id and status='PAID' order by paid_at desc nulls last limit 1) p on true
-       where o.id=$1 and s.payment_verified_at<=now()-interval '30 minutes' for update of o,s`,[orderId]
+       where o.id=$1 and s.balance_shortage_at<=now()-interval '30 minutes' for update of o,s`,[orderId]
     )).rows[0];
     if(!row||row.status!=='PAID'||row.submission_state!=='pending_balance'||row.supplier_order_id||
       !row.payment_verified_at)return {refunded:false};
@@ -347,9 +465,22 @@ async function refundExpiredPendingBalance(orderId){
        values($1,$2,'REFUND',$3,$4,$5,$6,'COMPLETED',$7,$8::jsonb)`,
       [walletRow.id,row.user_id,amount,before,after,row.order_number,'Refund timeout Sprintpedia',JSON.stringify({orderId:row.id,refundId:refund.id,provider:'sprintpedia',paymentStatus:'PAID',includesPaymentFee:true})]
     );
-    await client.query("update orders set status='REFUNDED',updated_at=now() where id=$1",[row.id]);
+    await client.query("update orders set status='PARTIAL',updated_at=now() where id=$1",[row.id]);
     await client.query("update sprintpedia_orders set submission_state='refunded',supplier_status='failed',last_error_code='SPRINTPEDIA_BALANCE_TIMEOUT_REFUNDED',updated_at=now() where order_id=$1",[row.id]);
-    await client.query("update sprintpedia_profit_ledger set profit_status='REVERSED',realized_profit=null,updated_at=now() where order_id=$1",[row.id]);
+    const merchantCredit=Number(row.payment_raw_reference?.settlement?.credit_amount??row.payment_raw_reference?.credit_amount??row.total);
+    if(!Number.isSafeInteger(merchantCredit)||merchantCredit<0){
+      throw stateError('SPRINTPEDIA_REFUND_SETTLEMENT_INVALID','Nominal settlement merchant tidak valid.',409);
+    }
+    const storeLoss=Math.max(0,amount-merchantCredit);
+    await client.query(
+      `update sprintpedia_profit_ledger set profit_status='REVERSED',realized_profit=null,
+         other_verified_store_costs=other_verified_store_costs+$2,
+         other_verified_store_cost_evidence_reference=case
+           when $2=0 then other_verified_store_cost_evidence_reference
+           when other_verified_store_cost_evidence_reference is null then $3
+           else left(other_verified_store_cost_evidence_reference||'; '||$3,500)
+         end,updated_at=now() where order_id=$1`,[row.id,storeLoss,`refund:${refund.id}`]
+    );
     await client.query(
       `update sprintpedia_supplier_reservations set reservation_status='RELEASED',reconciled_at=now(),updated_at=now()
        where order_id=$1 and reservation_status='ACTIVE'`,[row.id]
@@ -362,15 +493,27 @@ async function refundExpiredPendingBalance(orderId){
     await client.query(
       `insert into activity_logs(action,entity_type,entity_id,metadata)
        values('SPRINTPEDIA_BALANCE_TIMEOUT_REFUND','order',$1,$2::jsonb)`,
-      [row.id,JSON.stringify({refundId:refund.id,amount,paymentId:row.payment_id||null,paymentStatus:'PAID',submissionState:'pending_balance',includesPaymentFee:true})]
+      [row.id,JSON.stringify({refundId:refund.id,amount,paymentId:row.payment_id||null,paymentStatus:'PAID',submissionState:'pending_balance',
+        paymentTotal:Number(row.payment_raw_reference?.settlement?.total_amount??row.payment_raw_reference?.totalAmount??row.payment_raw_reference?.total_amount??row.total),
+        buatqrisCredit:merchantCredit,
+        transactionFee:Math.max(0,amount-Number(row.total)),storeLoss,
+        refundedAt:new Date().toISOString(),reason:'Sprintpedia balance shortage exceeded 30 minutes',includesPaymentFee:true})]
+    );
+    await client.query(
+      `insert into sprintpedia_financial_audit_events(order_id,event_type,metadata)
+       values($1,'SPRINTPEDIA_BALANCE_TIMEOUT_FULL_REFUND',$2::jsonb)`,
+      [row.id,JSON.stringify({refundId:refund.id,paymentTotal:amount,merchantCredit,
+        transactionFee:Math.max(0,amount-Number(row.total)),storeLoss,reason:'SPRINTPEDIA_BALANCE_TIMEOUT'})]
     );
     return {refunded:true,amount,orderNumber:row.order_number};
   });
   if(result?.refunded){
-    await require('../services/telegram/order-notification.service')
-      .notifySprintpediaFinancialEvent({event:'refunded',orderNumber:result.orderNumber,amount:result.amount}).catch(()=>false);
+    await notifySprintpediaFinancialEvent({event:'refunded',orderNumber:result.orderNumber,amount:result.amount});
   }
   return result;
+  }finally{
+    await module.exports.releaseSupplierProcessorLock(leaseToken).catch(()=>{});
+  }
 }
 
 async function markSubmissionRejected({orderId,errorCode,verifiedBalanceAfter}={}){
@@ -467,7 +610,7 @@ async function updateSupplierStatus(orderId,status,providerStatus){
       `update sprintpedia_supplier_reservations set reservation_status='RECONCILIATION_REQUIRED',updated_at=now()
        where order_id=$1 and reservation_status='SUBMISSION_UNKNOWN'`,[orderId]
     );
-    const orderStatus=next==='completed'?'COMPLETED':next==='failed'?'FAILED':'PROCESSING';
+    const orderStatus=next==='completed'?'COMPLETED':next==='failed'?'FAILED':next==='partial'?'PARTIAL':'PROCESSING';
     await client.query('update orders set status=$2::order_status,updated_at=now() where id=$1 and status in (\'PAID\',\'PROCESSING\')',[orderId,orderStatus]);
     const order=(await client.query('select order_number from orders where id=$1',[orderId])).rows[0];
     await client.query(
@@ -476,9 +619,8 @@ async function updateSupplierStatus(orderId,status,providerStatus){
     );
     return {changed:true,orderNumber:order?.order_number};
   });
-  if(result?.changed&&next==='completed'){
-    await require('../services/telegram/order-notification.service')
-      .notifySprintpediaFinancialEvent({event:'completed',orderNumber:result.orderNumber}).catch(()=>false);
+  if(result?.changed&&['completed','partial','processing'].includes(next)){
+    await notifySprintpediaFinancialEvent({event:next==='partial'?'partial':next==='completed'?'completed':'processing',orderNumber:result.orderNumber});
   }
   return result;
 }
@@ -509,4 +651,4 @@ async function listPaidOrdersPendingSubmission({limit=25}={}){
   return result.rows;
 }
 
-module.exports={...require('./sprintpedia-financial.repository'),createForOrder,createLocalOrder,markPaymentVerified,findForUser,claimSupplierSubmission,markSupplierSubmitted,markSubmissionUnknown,markSubmissionRejected,recoverStaleSupplierSubmissions,markSupplierPendingBalance,listPaidOrdersPendingBalance,refundExpiredPendingBalance,sprintpediaRefundAmount,updateSupplierStatus,listOrdersForStatusPoll,listPaidOrdersPendingSubmission};
+module.exports={...require('./sprintpedia-financial.repository'),createForOrder,createLocalOrder,markPaymentVerified,findForUser,claimSupplierSubmission,markSupplierSubmitted,markSubmissionUnknown,markSubmissionRejected,recoverStaleSupplierSubmissions,markSupplierPendingBalance,listPaidOrdersPendingBalance,refundExpiredPendingBalance,refundUnconfirmedWalletOrders,sprintpediaRefundAmount,updateSupplierStatus,listOrdersForStatusPoll,listPaidOrdersPendingSubmission};

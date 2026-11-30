@@ -126,6 +126,24 @@ test('webhook parser never uses payment reference as event ID fallback',()=>{
 
 
 // BEGIN JYYR BUATQRIS TESTS
+test('BuatQris rejects sub-minimum amount before sending a provider request',async()=>{
+  const {BuatQrisProvider}=require('../../src/config/payment');
+  const originalFetch=global.fetch;
+  let requests=0;
+  global.fetch=async()=>{requests++;throw new Error('provider should not be called');};
+  try{
+    const provider=new BuatQrisProvider({
+      BUATQRIS_ACCOUNT_ID:'account-test',
+      BUATQRIS_SECRET_TOKEN:'unit-test-secret-token-long-enough-123',
+      BUATQRIS_FEE_BY:'buyer'
+    });
+    await assert.rejects(provider.createPayment({amount:999,testMode:true}),{
+      code:'BUATQRIS_INVALID_AMOUNT',status:400
+    });
+    assert.equal(requests,0);
+  }finally{global.fetch=originalFetch;}
+});
+
 test('BuatQris sends form-urlencoded request and stores total_amount',async()=>{
   const {BuatQrisProvider}=require('../../src/config/payment');
   const originalFetch=global.fetch;

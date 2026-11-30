@@ -14,7 +14,7 @@ async function mutations(userId,limit=100,offset=0){
 
   return (
     await query(
-      'select * from wallet_transactions where user_id=$1 order by created_at desc limit $2 offset $3',
+      "select * from wallet_transactions where user_id=$1 and status<>'REVERSED' order by created_at desc limit $2 offset $3",
       [userId,lim,off]
     )
   ).rows;
@@ -24,7 +24,7 @@ async function countMutations(userId){
   return Number(
     (
       await query(
-        'select count(*)::int count from wallet_transactions where user_id=$1',
+        "select count(*)::int count from wallet_transactions where user_id=$1 and status<>'REVERSED'",
         [userId]
       )
     ).rows[0].count

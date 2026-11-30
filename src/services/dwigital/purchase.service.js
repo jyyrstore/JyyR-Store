@@ -384,6 +384,7 @@ function createDwigitalPurchaseService(dependencies={}){
     });
     if(!created?.duplicate){
       await telegram.notifyCreatedOrder(created,[{
+        order_type:'dwigital',target:targetZone?`${target} / ${targetZone}`:target,
         product_name:created.dwigitalOrder?.product_name||String(providerProduct.display_name||type),
         variant_label:created.dwigitalOrder?.variant_name||String(variant.display_name||variant.source_name||supplier.name||variantId),
         quantity:1
@@ -461,7 +462,7 @@ function createDwigitalPurchaseService(dependencies={}){
       }
     }
 
-    return orders.applySupplierSnapshot(
+    const saved=await orders.applySupplierSnapshot(
       orderId,
       safeSnapshot,
       {
@@ -483,6 +484,12 @@ function createDwigitalPurchaseService(dependencies={}){
         }
       }
     );
+    if(saved?.updated&&saved.previous_status!==saved.supplier_status&&
+      ['processing','partial'].includes(saved.supplier_status)&&
+      typeof telegram.notifyOrderStatusChanged==='function'){
+      await telegram.notifyOrderStatusChanged({orderNumber:saved.order_number,status:saved.order_status,category:'dwigital'}).catch(()=>false);
+    }
+    return saved;
   }
 
   async function fulfillOrder(orderId){

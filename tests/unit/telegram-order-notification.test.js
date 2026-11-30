@@ -28,13 +28,27 @@ test('new order sends a minimal Telegram message after creation metadata is avai
   assert.equal(requests.length,1);
   assert.match(requests[0].url,/\/bottest-token\/sendMessage$/);
   assert.equal(requests[0].body.chat_id,'-100123');
-  assert.match(requests[0].body.text,/PESANAN BARU/);
+  assert.match(requests[0].body.text,/🟡 Transaksi Baru JYYR-STORE/);
   assert.match(requests[0].body.text,/JYR-20261129-ABC123/);
-  assert.match(requests[0].body.text,/Produk A — Paket 1 × 2/);
+  assert.match(requests[0].body.text,/Produk — Produk A \/ Paket 1/);
+  assert.match(requests[0].body.text,/Quantity — 2/);
   assert.match(requests[0].body.text,/Rp1\.404/);
-  assert.match(requests[0].body.text,/Gateway/);
-  assert.match(requests[0].body.text,/Menunggu pembayaran/);
+  assert.match(requests[0].body.text,/Payment — QRIS/);
+  assert.match(requests[0].body.text,/Status — Pending/);
+  assert.match(requests[0].body.text,/29 Nov 2026, 10\.00/);
   assert.doesNotMatch(requests[0].body.text,/private@example|08123456789|order-1/);
+});
+
+test('status icons and Sprintpedia target/service come from the persisted order payload',()=>{
+  const {formatOrderMessage}=require('../../src/services/telegram/order-notification.service');
+  const message=formatOrderMessage(sampleOrder({status:'PARTIAL'}),[
+    {order_type:'sprintpedia',service_id:'12345',target:'https://example.test/a_b',quantity:3}
+  ]);
+  assert.match(message,/⚫ Transaksi Baru Sprintpedia/);
+  assert.match(message,/Service — 12345/);
+  assert.match(message,/Target — https:\/\/example\.test\/a_b/);
+  assert.match(message,/Status — Partial/);
+  assert.doesNotMatch(message,/🔵|🟡/);
 });
 
 test('idempotent duplicate orders do not send a second Telegram message',async()=>{
@@ -75,6 +89,13 @@ test('Sprintpedia paid notification states the persisted lifecycle without custo
   assert.doesNotMatch(text,/private@example|08123456789|target/);
 });
 
+test('default Telegram notifier exports every method used by Sprintpedia order repositories',()=>{
+  const notifier=require('../../src/services/telegram/order-notification.service');
+  assert.equal(typeof notifier.notifySprintpediaFinancialEvent,'function');
+  assert.equal(typeof notifier.notifySprintpediaPaymentVerified,'function');
+  assert.equal(typeof notifier.notifyOrderStatusChanged,'function');
+});
+
 test('Telegram timeout is bounded and does not throw into order creation',async()=>{
   const notifier=createTelegramOrderNotifier({
     env:{TELEGRAM_BOT_TOKEN:'test-token',TELEGRAM_CHAT_ID:'-100123'},
@@ -92,9 +113,9 @@ test('all canonical order services notify after creation and skip duplicate resu
   const regular=read('src/services/order/order.service.js');
   const dwigital=read('src/services/dwigital/purchase.service.js');
   const sprintpedia=read('src/services/sprintpedia/order.service.js');
-  assert.match(regular,/if\(!result\?\.duplicate\)\{\s*await telegramOrderNotification\.notifyCreatedOrder\(result,result\.items\|\|\[\]\)/);
+  assert.match(regular,/if\(!result\?\.duplicate\)\{\s*await telegramOrderNotification\.notifyCreatedOrder\(result,\(result\.items\|\|\[\]\)\.map\(item=>\(\{\.\.\.item,order_type:'store'\}\)\)\)/);
   assert.match(regular,/created=await withTransaction\(async\(client\)=>\{/);
-  assert.match(regular,/if\(!created\?\.duplicate\)\{\s*await telegramOrderNotification\.notifyCreatedOrder\(created,created\.items\|\|\[\]\)/);
+  assert.match(regular,/if\(!created\?\.duplicate\)\{\s*await telegramOrderNotification\.notifyCreatedOrder\(created,\(created\.items\|\|\[\]\)\.map\(item=>\(\{\.\.\.item,order_type:'store'\}\)\)\)/);
   assert.match(dwigital,/const created=await orders\.createPurchase\([\s\S]*?if\(!created\?\.duplicate\)\{\s*await telegram\.notifyCreatedOrder\(created,/);
   assert.match(sprintpedia,/const payment=await payments\.createForOrder[\s\S]*?await telegram\.notifyCreatedOrder\(finalOrder,/);
 });

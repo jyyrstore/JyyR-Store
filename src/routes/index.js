@@ -707,6 +707,8 @@ apiRouter.use('/owner',ownerApi);
 
 const cronRouter=express.Router();
 cronRouter.get('/expire',cron.requireCronSecret,asyncHandler(cron.expire));
+cronRouter.get('/sprintpedia-wallet-timeouts',cron.requireCronSecret,asyncHandler(cron.sprintpediaWalletTimeouts));
+cronRouter.get('/sprintpedia-balance-sync',cron.requireCronSecret,asyncHandler(cron.sprintpediaBalanceSync));
 
 function createWebhookRouter(providerResolver){
   const router=express.Router();

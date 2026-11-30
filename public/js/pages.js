@@ -8,6 +8,10 @@
     if(!form)return;
     const groupSelect=form.querySelector('[data-sprintpedia-group]');
     const serviceSelect=form.querySelector('[data-sprintpedia-service]');
+    const serviceSearch=form.querySelector('[data-sprintpedia-service-search]');
+    const serviceSearchMenu=form.querySelector('[data-sprintpedia-service-search-menu]');
+    const serviceSearchResults=form.querySelector('[data-sprintpedia-service-search-results]');
+    const serviceSearchEmpty=form.querySelector('[data-sprintpedia-service-search-empty]');
     const optionsTemplate=form.querySelector('[data-sprintpedia-service-options]');
     const target=form.querySelector('[data-sprintpedia-target]');
     const quantity=form.querySelector('[data-sprintpedia-quantity]');
@@ -30,18 +34,24 @@
     const maxBadge=form.querySelector('[data-sprintpedia-max-badge]');
     const minButton=form.querySelector('[data-sprintpedia-min-button]');
     const maxButton=form.querySelector('[data-sprintpedia-max-button]');
-    const supplierCostOutput=form.querySelector('[data-sprintpedia-supplier-cost]');
-    const markupAmountOutput=form.querySelector('[data-sprintpedia-markup-amount]');
-    const preFeeTotalOutput=form.querySelector('[data-sprintpedia-pre-fee-total]');
-    const transactionCostOutput=form.querySelector('[data-sprintpedia-transaction-cost]');
     const totalOutput=form.querySelector('[data-sprintpedia-customer-total]');
     const status=form.querySelector('[data-sprintpedia-order-status]');
     const checkout=form.querySelector('[data-sprintpedia-checkout]');
+    const paymentStatus=form.querySelector('[data-sprintpedia-payment-status]');
+    const walletPayment=form.querySelector('input[name="paymentMethod"][value="BALANCE"]');
+    const qrisPayment=form.querySelector('input[name="paymentMethod"][value="GATEWAY"]');
+    const walletOption=walletPayment?.closest('.sprintpedia-order-payment-option');
+    const qrisOption=qrisPayment?.closest('.sprintpedia-order-payment-option');
+    const walletDetail=form.querySelector('[data-sprintpedia-wallet-detail]');
+    const qrisLabel=form.querySelector('[data-sprintpedia-qris-label]');
     const serviceOptions=Array.from(optionsTemplate?.content?.querySelectorAll('option')||[]);
-    const serviceIdOutput=form.querySelector('[data-sprintpedia-service-id]');
-    const serviceTypeOutput=form.querySelector('[data-sprintpedia-service-type]');
-    const checkoutPrerequisites=form.closest('[data-sprintpedia-order-page]')?.dataset.checkoutPrerequisites==='true';
-    const loggedIn=form.closest('[data-sprintpedia-order-page]')?.dataset.loggedIn==='true';
+    const page=form.closest('[data-sprintpedia-order-page]');
+    const checkoutPrerequisites=page?.dataset.checkoutPrerequisites==='true';
+    const loggedIn=page?.dataset.loggedIn==='true';
+    const buatqrisReady=page?.dataset.buatqrisReady==='true';
+    const buatqrisMinimum=Number(page?.dataset.buatqrisMinimumAmount);
+    const walletReady=page?.dataset.walletReady==='true';
+    const walletBalance=Number(page?.dataset.walletBalance);
     let quoteRequestId=0;
     let quoteTimer=null;
     let currentQuote=null;
@@ -51,6 +61,114 @@
     function selectedService(){
       return Array.from(serviceSelect.parentElement?.querySelectorAll('[data-jyyr-select-option]')||[])
         .find(option=>option.dataset.value===serviceSelect.value)||null;
+    }
+
+    function closeServiceSearch(){
+      if(serviceSearchMenu)serviceSearchMenu.hidden=true;
+      if(serviceSearchResults)serviceSearchResults.hidden=true;
+      if(serviceSearchEmpty)serviceSearchEmpty.hidden=true;
+      serviceSearch?.setAttribute('aria-expanded','false');
+    }
+
+    function renderServiceSearchResults(){
+      if(!serviceSearch||!serviceSearchMenu||!serviceSearchResults)return;
+      const query=serviceSearch.value.trim().toLocaleLowerCase('id-ID');
+      serviceSearchResults.replaceChildren();
+      if(serviceSearchEmpty)serviceSearchEmpty.hidden=true;
+      if(!query){
+        closeServiceSearch();
+        return;
+      }
+
+      const matches=serviceOptions.filter(option=>{
+        const label=String(option.dataset.label||option.textContent||'');
+        return `${option.value} ${label}`.toLocaleLowerCase('id-ID').includes(query);
+      });
+      serviceSearchMenu.hidden=false;
+      serviceSearchResults.hidden=matches.length===0;
+      serviceSearch.setAttribute('aria-expanded','true');
+      if(serviceSearchEmpty)serviceSearchEmpty.hidden=matches.length>0;
+
+      for(const service of matches){
+        const result=document.createElement('button');
+        result.type='button';
+        result.className='sprintpedia-service-search-result';
+        result.setAttribute('role','option');
+        result.setAttribute('aria-selected','false');
+        result.dataset.serviceId=service.dataset.value;
+        result.dataset.group=service.dataset.group||'';
+        result.innerHTML=`<span class="sprintpedia-service-search-result-name">${esc(service.dataset.label||service.textContent)}</span>`;
+        result.addEventListener('click',()=>{
+          if(groupSelect.value!==result.dataset.group){
+            groupSelect.value=result.dataset.group;
+            groupSelect.dispatchEvent(new Event('change',{bubbles:true}));
+          }
+          const selectedOption=Array.from(serviceSelect.parentElement?.querySelectorAll('[data-jyyr-select-option]')||[])
+            .find(option=>option.dataset.value===result.dataset.serviceId);
+          if(!selectedOption)return;
+          serviceSelect.value=selectedOption.dataset.value;
+          serviceSelect.parentElement?.querySelectorAll('[data-jyyr-select-option]')
+            .forEach(option=>option.setAttribute('aria-selected',String(option===selectedOption)));
+          const serviceLabel=serviceSelect.parentElement?.querySelector('[data-jyyr-select-label]');
+          if(serviceLabel)serviceLabel.textContent=selectedOption.dataset.label||selectedOption.textContent;
+          serviceSelect.dispatchEvent(new Event('change',{bubbles:true}));
+          serviceSearch.value=`${selectedOption.dataset.label||selectedOption.textContent} · ID ${selectedOption.dataset.value}`;
+          closeServiceSearch();
+        });
+        serviceSearchResults.appendChild(result);
+      }
+    }
+
+    function updatePaymentAvailability(quote,serviceOrderable){
+      const amount=Number(quote?.customerTotal);
+      const hasQuote=Number.isSafeInteger(amount)&&amount>=0;
+      const walletAvailable=Boolean(hasQuote&&loggedIn&&checkoutPrerequisites&&serviceOrderable&&
+        walletReady&&Number.isSafeInteger(walletBalance)&&walletBalance>=amount);
+      const qrisAvailable=Boolean(hasQuote&&loggedIn&&checkoutPrerequisites&&serviceOrderable&&
+        buatqrisReady&&Number.isSafeInteger(buatqrisMinimum)&&amount>=buatqrisMinimum);
+
+      if(walletPayment){
+        walletPayment.disabled=!walletAvailable;
+        walletOption?.classList.toggle('is-unavailable',!walletAvailable);
+        if(hasQuote&&!walletAvailable&&walletPayment.checked)walletPayment.checked=false;
+        if(walletDetail)walletDetail.textContent=!loggedIn
+          ?'Masuk untuk melihat saldo'
+          :!checkoutPrerequisites||!serviceOrderable||!walletReady
+            ?'Saldo tidak tersedia'
+            :`${walletAvailable?'Saldo Tersedia':'Saldo Tidak Cukup'} ${money(walletBalance)}`;
+      }
+      if(qrisPayment){
+        qrisPayment.disabled=!qrisAvailable;
+        qrisOption?.classList.toggle('is-unavailable',!qrisAvailable);
+        if(hasQuote&&!qrisAvailable&&qrisPayment.checked)qrisPayment.checked=false;
+        if(qrisLabel)qrisLabel.textContent=qrisAvailable
+          ?'BuatQris'
+          :hasQuote&&amount<buatqrisMinimum?'BuatQris (minimum Rp1.000)'
+            :loggedIn?'BuatQris (belum tersedia)':'BuatQris (masuk diperlukan)';
+      }
+
+      if(paymentStatus){
+        if(!loggedIn)paymentStatus.textContent='Masuk untuk memilih metode pembayaran.';
+        else if(!selectedService())paymentStatus.textContent='Pilih layanan untuk melihat metode pembayaran.';
+        else if(!checkoutPrerequisites||!serviceOrderable)paymentStatus.textContent='Checkout belum tersedia untuk layanan ini.';
+        else if(!hasQuote)paymentStatus.textContent='Pilih layanan dan jumlah untuk memeriksa metode pembayaran.';
+        else if(amount<buatqrisMinimum){
+          paymentStatus.textContent='';
+        }else if(!walletAvailable&&qrisAvailable){
+          paymentStatus.textContent='Saldo Balance Wallet JYYR Store tidak mencukupi. Pilih BuatQris.';
+        }else if(walletAvailable&&!qrisAvailable){
+          paymentStatus.textContent='Pilih Balance Wallet JYYR Store. BuatQris belum tersedia.';
+        }else if(walletAvailable&&qrisAvailable){
+          paymentStatus.textContent='';
+        }else{
+          paymentStatus.textContent='Metode pembayaran tidak tersedia untuk transaksi ini.';
+        }
+      }
+
+      const selected=form.querySelector('input[name="paymentMethod"]:checked');
+      const methodReady=Boolean(selected&&!selected.disabled);
+      checkout.disabled=!(hasQuote&&checkoutPrerequisites&&loggedIn&&serviceOrderable&&methodReady);
+      return methodReady;
     }
 
     function appendDescriptionText(container,text){
@@ -99,7 +217,7 @@
         sourceLines[noteStart].replace(/^\s*(?:catatan|notes?)\s*:\s*/i,''),
         ...sourceLines.slice(noteStart+1)
       ].filter((line,index,all)=>line!==''||all.slice(index+1).some(next=>next.trim()));
-      const fieldOrder=['target','start','speed','refill'];
+      const fieldOrder=['target','start','speed','refill','quality'];
       const fieldLines=fieldOrder.flatMap(key=>mainLines.filter(line=>new RegExp(`^\\s*${key}\\s*:`,'i').test(line)));
       const otherLines=mainLines.filter(line=>!fieldOrder.some(key=>new RegExp(`^\\s*${key}\\s*:`,'i').test(line)));
       const hasRefill=fieldLines.some(line=>/^\s*refill\s*:/i.test(line));
@@ -150,18 +268,15 @@
         if(maxButton)maxButton.disabled=true;
         if(commentsField)commentsField.hidden=true;
         if(customLinkField)customLinkField.hidden=true;
-        if(supplierCostOutput)supplierCostOutput.textContent='—';
         if(totalOutput)totalOutput.textContent='—';
         checkout.disabled=true;
-        if(status){status.textContent='Belum ada layanan aktif pada kelompok ini.';status.classList.add('is-unavailable');}
+        if(status){status.textContent='';status.classList.add('is-unavailable');}
         return;
       }
 
       const minimum=Number(service.dataset.min);
       const maximum=Number(service.dataset.max);
       const isComments=service.dataset.providerType==='custom_comments';
-      if(serviceIdOutput)serviceIdOutput.textContent=service.dataset.value;
-      if(serviceTypeOutput)serviceTypeOutput.textContent=service.dataset.providerType||'—';
       if(priceBadge){
         const rate=service.dataset.price||'';
         priceBadge.textContent=service.dataset.priceUnit==='per_1000'&&/^\d+$/.test(rate)
@@ -211,13 +326,10 @@
       const requestId=++quoteRequestId;
       currentQuote=null;
       if(quoteTimer)clearTimeout(quoteTimer);
-      if(supplierCostOutput)supplierCostOutput.textContent='—';
-      if(markupAmountOutput)markupAmountOutput.textContent='—';
-      if(preFeeTotalOutput)preFeeTotalOutput.textContent='—';
-      if(transactionCostOutput)transactionCostOutput.textContent='—';
       if(totalOutput)totalOutput.textContent='—';
       const canCheckout=Boolean(checkoutPrerequisites&&serviceOrderable&&loggedIn&&quantityValid);
       checkout.disabled=true;
+      updatePaymentAvailability(null,serviceOrderable);
       if(status){
         status.classList.toggle('is-unavailable',!canCheckout);
         if(!loggedIn)status.textContent='Masuk untuk melanjutkan checkout.';
@@ -234,17 +346,15 @@
           const quote=await api.request(`/api/sprintpedia/quote?serviceId=${encodeURIComponent(serviceId)}&quantity=${amount}`);
           if(requestId!==quoteRequestId||selectedService()?.dataset.value!==serviceId||Number(quantity.value)!==amount)return;
           currentQuote={serviceId,quantity:amount,...quote};
-          if(supplierCostOutput)supplierCostOutput.textContent=money(quote.supplierCost);
-          if(markupAmountOutput)markupAmountOutput.textContent=money(quote.markupAmount);
-          if(preFeeTotalOutput)preFeeTotalOutput.textContent=money(quote.preTransactionTotal);
-          if(transactionCostOutput)transactionCostOutput.textContent='—';
           if(totalOutput)totalOutput.textContent=money(quote.customerTotal);
-          checkout.disabled=!(checkoutPrerequisites&&serviceOrderable&&loggedIn);
-          if(status){status.classList.toggle('is-unavailable',checkout.disabled);status.textContent=checkout.disabled
-            ?'Pemesanan SSM Panel belum tersedia atau layanan ini belum dibuka.'
-            :'Harga dan estimasi markup dihitung server. Harga akan divalidasi ulang saat checkout.';}
+          updatePaymentAvailability(quote,serviceOrderable);
+          if(status){
+            status.classList.toggle('is-unavailable',checkout.disabled);
+            status.textContent=checkout.disabled?'':'Total dihitung server dan akan divalidasi ulang saat checkout.';
+          }
         }catch(error){
           if(requestId!==quoteRequestId)return;
+          updatePaymentAvailability(null,serviceOrderable);
           if(status){status.classList.add('is-unavailable');status.textContent=error.message||'Harga estimasi tidak tersedia.';}
           checkout.disabled=true;
         }
@@ -273,12 +383,21 @@
       const first=menu?.querySelector('[data-jyyr-select-option]');
       serviceSelect.value=first?.dataset.value||'';
       if(first)first.setAttribute('aria-selected','true');
-      if(label)label.textContent=first?.dataset.label||'Layanan tidak tersedia';
+      if(label)label.textContent=first?.dataset.label||'Layanan Tidak Tersedia';
       syncBadgesAndInputs();
     }
 
     groupSelect.addEventListener('change',()=>populateServices(groupSelect.value));
     serviceSelect.addEventListener('change',syncBadgesAndInputs);
+    walletPayment?.addEventListener('change',()=>updatePaymentAvailability(currentQuote,selectedService()?.dataset.orderable==='true'));
+    qrisPayment?.addEventListener('change',()=>updatePaymentAvailability(currentQuote,selectedService()?.dataset.orderable==='true'));
+    qrisOption?.addEventListener('click',event=>{
+      const amount=Number(currentQuote?.customerTotal);
+      if(qrisPayment?.disabled&&Number.isSafeInteger(amount)&&amount<buatqrisMinimum){
+        event.preventDefault();
+        toast?.error('• Pembayaran QRIS minimal Rp1.000');
+      }
+    });
     quantity.addEventListener('input',()=>{
       quantity.setCustomValidity('');
       updateQuoteAndGate();
@@ -298,21 +417,31 @@
       comments.required&&comments.value.split(/\r?\n/).every(line=>!line.trim())
         ?'Isi setidaknya satu komentar.' : ''
     ));
-    descriptionToggle?.addEventListener('click',()=>{
-      const expanded=descriptionToggle.getAttribute('aria-expanded')==='true';
-      descriptionToggle.setAttribute('aria-expanded',String(!expanded));
-      if(descriptionExtra)descriptionExtra.hidden=expanded;
-      descriptionToggle.textContent=expanded?'Lihat Selengkapnya':'Ciutkan';
-    });
-
     form.addEventListener('reset',()=>{
       setTimeout(()=>{
         populateServices(groupSelect.value);
+        if(serviceSearch)serviceSearch.value='';
+        closeServiceSearch();
         target.value='';
         target.setCustomValidity('');
         if(comments){comments.value='';comments.setCustomValidity('');}
         if(customLink)customLink.value='';
       },0);
+    });
+
+    serviceSearch?.addEventListener('input',renderServiceSearchResults);
+    serviceSearch?.addEventListener('keydown',event=>{
+      if(event.key==='Escape')closeServiceSearch();
+      if(event.key==='ArrowDown'){
+        const firstResult=serviceSearchResults?.querySelector('.sprintpedia-service-search-result');
+        if(firstResult){event.preventDefault();firstResult.focus();}
+      }
+    });
+    descriptionToggle?.addEventListener('click',()=>{
+      const expanded=descriptionToggle.getAttribute('aria-expanded')==='true';
+      descriptionToggle.setAttribute('aria-expanded',String(!expanded));
+      if(descriptionExtra)descriptionExtra.hidden=expanded;
+      descriptionToggle.textContent=expanded?'Lihat Selengkapnya':'Ciutkan';
     });
 
     form.addEventListener('submit',async event=>{
@@ -336,7 +465,18 @@
         return;
       }
 
-      const paymentMethod=form.querySelector('input[name="paymentMethod"]:checked')?.value||'BALANCE';
+      const selectedPayment=form.querySelector('input[name="paymentMethod"]:checked');
+      if(selectedPayment?.value==='GATEWAY'&&
+        Number.isSafeInteger(Number(currentQuote?.customerTotal))&&
+        Number(currentQuote.customerTotal)<buatqrisMinimum){
+        toast?.error('• Pembayaran QRIS minimal Rp1.000');
+        return;
+      }
+      if(!selectedPayment||selectedPayment.disabled){
+        toast?.error(paymentStatus?.textContent||'Pilih metode pembayaran yang tersedia.');
+        return;
+      }
+      const paymentMethod=selectedPayment.value;
       const orderInput={
         serviceId:service.dataset.value,
         target:target.value.trim(),
@@ -378,7 +518,9 @@
         }
         location.href=destination;
       }catch(error){
-        toast?.error(error.message||'Checkout belum berhasil.');
+        toast?.error(error.code==='BUATQRIS_INVALID_AMOUNT'
+          ?'• Pembayaran QRIS minimal Rp1.000'
+          :error.message||'Checkout belum berhasil.');
       }finally{
         checkout.disabled=wasDisabled;
       }

@@ -2939,9 +2939,29 @@
 /* SSM platform picker and New Order form. */
 .store-sprintpedia-catalog{
   min-width:0;
+  margin-top:36px;
+}
+body[data-view="pages/store"] .page-shell,
+body[data-view="pages/sprintpedia-product-detail"] .page-shell{
+  padding-bottom:var(--space-3);
 }
 .store-sprintpedia-catalog>.page-header{
-  margin-bottom:var(--space-6);
+  margin-bottom:4px;
+}
+.store-sprintpedia-catalog>.page-header .page-title-with-icon{
+  margin:0;
+  line-height:1.2;
+}
+.store-sprintpedia-catalog .sprintpedia-platform-header{
+  grid-template-columns:minmax(0,max-content) minmax(12px,1fr);
+  grid-template-rows:auto;
+  column-gap:12px;
+  row-gap:0;
+  margin-bottom:var(--space-3);
+}
+.store-sprintpedia-catalog .sprintpedia-platform-header .home-subcategory-heading,
+.store-sprintpedia-catalog .sprintpedia-platform-header .home-subcategory-rule{
+  grid-row:1;
 }
 .store-sprintpedia-platform-grid{
   display:grid;
@@ -2951,66 +2971,145 @@
   margin-inline:auto;
 }
 .store-sprintpedia-platform-card{
-  display:flex;
-  flex-direction:column;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap:var(--space-3);
-  min-width:0;
-  min-height:126px;
-  padding:var(--space-4);
-  border:1px solid var(--border);
-  border-radius:15px 0 15px 0;
-  background:var(--surface-card-bg);
-  color:var(--text);
   text-decoration:none;
-  transition:background .15s ease,border-color .15s ease,box-shadow .15s ease;
-}
-.store-sprintpedia-platform-card:hover{
-  background:var(--surface-card-hover-bg);
-  border-color:rgba(var(--accent-rgb),.45);
-  box-shadow:var(--shadow-sm);
+  color:var(--text);
 }
 .store-sprintpedia-platform-card:focus-visible{
   outline:2px solid var(--focus);
   outline-offset:3px;
 }
+.store-sprintpedia-platform-thumb{
+  display:block;
+}
 .store-sprintpedia-platform-icon{
+  position:absolute;
+  inset:0;
   display:grid;
   place-items:center;
-  width:42px;
-  height:42px;
-  flex:0 0 42px;
-  border-radius:var(--radius-md);
-  background:rgba(var(--accent-rgb),.10);
+  width:100%;
+  height:100%;
+  border-radius:0;
+  background:transparent;
   color:var(--primary-2);
 }
 .store-sprintpedia-platform-icon .icon{
-  width:24px;
-  height:24px;
+  width:50%;
+  height:50%;
 }
-.store-sprintpedia-platform-name{
-  max-width:100%;
-  font-size:15px;
-  font-weight:750;
-  line-height:1.35;
-  overflow-wrap:anywhere;
+.sprintpedia-platform-image{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
 }
-.store-sprintpedia-platform-arrow{
-  position:absolute;
-  right:14px;
-  top:12px;
-  color:var(--muted);
-  font-size:22px;
-  line-height:1;
-}
-.store-sprintpedia-platform-card{
-  position:relative;
-  padding-right:34px;
+.store-sprintpedia-platform-icon .sprintpedia-platform-image{
+  width:100%;
+  height:100%;
+  object-fit:cover;
 }
 .sprintpedia-order-page{
   max-width:900px;
   min-width:0;
+}
+.sprintpedia-platform-filter{
+  display:flex;
+  flex-direction:column;
+  gap:var(--space-3);
+  margin-bottom:var(--space-4);
+  min-width:0;
+}
+.sprintpedia-platform-filter h1{
+  margin:0;
+  font-size:clamp(19px,2.5vw,24px);
+  line-height:1.3;
+}
+.sprintpedia-platform-filter-card{
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  padding:8px;
+  border:1px solid rgba(255,255,255,.20);
+  border-radius:var(--radius-md);
+  background:rgba(0,0,0,.18);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+  backdrop-filter:blur(16px) saturate(125%);
+  -webkit-backdrop-filter:blur(16px) saturate(125%);
+}
+:root[data-theme="light"] .sprintpedia-platform-filter-card{
+  border-color:rgba(255,255,255,.60);
+  background:rgba(28,30,35,.10);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.58);
+}
+.sprintpedia-platform-filter-options{
+  display:flex;
+  flex-direction:column;
+  gap:var(--space-2);
+  min-width:0;
+  max-width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  overscroll-behavior-inline:contain;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  -ms-overflow-style:none;
+}
+.sprintpedia-platform-filter-options::-webkit-scrollbar{
+  display:none;
+  width:0;
+  height:0;
+}
+.sprintpedia-platform-filter-row{
+  display:flex;
+  align-items:flex-start;
+  gap:var(--space-2);
+  width:max-content;
+  min-width:100%;
+}
+.sprintpedia-platform-filter-option{
+  display:inline-flex;
+  box-sizing:border-box;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:max-content;
+  max-width:100%;
+  min-width:max-content;
+  min-height:42px;
+  justify-self:start;
+  padding:8px 12px;
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);
+  background:var(--surface-card-bg);
+  color:var(--text);
+  font-size:13px;
+  font-weight:700;
+  line-height:1.25;
+  white-space:nowrap;
+  text-decoration:none;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+.sprintpedia-platform-filter-option:hover,
+.sprintpedia-platform-filter-option.is-active{
+  border-color:rgba(var(--accent-rgb),.55);
+  background:rgba(var(--accent-rgb),.10);
+  color:var(--primary-2);
+}
+.sprintpedia-platform-filter-option:focus-visible{
+  outline:2px solid var(--focus);
+  outline-offset:2px;
+}
+.sprintpedia-platform-filter-icon{
+  width:19px;
+  height:19px;
+  flex:0 0 19px;
+}
+.sprintpedia-platform-filter-image{
+  width:24px;
+  height:24px;
+  flex:0 0 24px;
+  aspect-ratio:1 / 1;
+  object-fit:cover;
+  border-radius:4px;
 }
 .sprintpedia-order-back{
   display:inline-flex;
@@ -3052,6 +3151,85 @@
 }
 .sprintpedia-order-panel .field{
   min-width:0;
+}
+.sprintpedia-service-search-control{
+  position:relative;
+  z-index:1;
+  width:100%;
+  min-width:0;
+}
+.sprintpedia-service-search-control:has(.sprintpedia-service-search-menu:not([hidden])){
+  z-index:21;
+}
+.sprintpedia-service-search-control:has(.sprintpedia-service-search-menu:not([hidden]))>input{
+  border-bottom-right-radius:0;
+  border-bottom-left-radius:0;
+}
+.sprintpedia-service-search-control>input{
+  display:block;
+  width:100%;
+}
+.sprintpedia-service-search-menu:not([hidden]){
+  position:absolute;
+  z-index:20;
+  top:calc(100% - 1px);
+  right:0;
+  left:0;
+  max-height:min(260px,40vh);
+  overflow-y:auto;
+  padding:6px;
+  border:1px solid var(--border);
+  border-top:0;
+  border-top-left-radius:0;
+  border-top-right-radius:0;
+  border-bottom-left-radius:var(--radius-md);
+  border-bottom-right-radius:var(--radius-md);
+  background:var(--surface);
+  box-shadow:var(--shadow);
+}
+.sprintpedia-service-search-control:has(>input:focus) .sprintpedia-service-search-menu:not([hidden]){
+  border-right-color:var(--primary-2);
+  border-bottom-color:var(--primary-2);
+  border-left-color:var(--primary-2);
+  box-shadow:0 0 0 3px rgba(var(--accent-rgb),.10),var(--shadow);
+}
+.sprintpedia-service-search-results:not([hidden]){
+  display:grid;
+}
+.sprintpedia-service-search-result{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  gap:2px;
+  width:100%;
+  min-width:0;
+  min-height:40px;
+  padding:7px 10px;
+  border:0;
+  border-radius:9px;
+  background:transparent;
+  color:var(--text);
+  text-align:left;
+  cursor:pointer;
+  transition:background .14s ease,color .14s ease;
+}
+.sprintpedia-service-search-result:hover,
+.sprintpedia-service-search-result:focus-visible{
+  background:rgba(var(--primary-rgb),.08);
+  outline:none;
+}
+.sprintpedia-service-search-result-name{
+  width:100%;
+  font-weight:700;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.sprintpedia-service-search-empty{
+  margin:0;
+  padding:10px;
+  color:var(--warning-text);
+  font-size:12px;
 }
 .sprintpedia-order-select .jyyr-select-trigger{
   height:auto;
@@ -3151,6 +3329,19 @@
   font-size:13px;
   line-height:1.45;
 }
+.sprintpedia-order-description [data-sprintpedia-notes-heading],
+.sprintpedia-order-description [data-sprintpedia-notes-list]{
+  margin-left:6px;
+}
+.sprintpedia-order-description [data-sprintpedia-notes]:not([hidden]),
+.sprintpedia-order-description [data-sprintpedia-avg-time]:not([hidden]){
+  margin-top:var(--space-3);
+  padding-top:var(--space-3);
+  border-top:1px solid var(--border);
+}
+.sprintpedia-order-description [data-sprintpedia-avg-time]:not([hidden]) h4{
+  margin-top:0;
+}
 .sprintpedia-order-description [data-sprintpedia-description] p,
 .sprintpedia-order-description [data-sprintpedia-description-extra]>p,
 .sprintpedia-order-description [data-sprintpedia-avg-time] p{
@@ -3165,14 +3356,16 @@
   margin-top:var(--space-2);
 }
 .sprintpedia-order-description [data-sprintpedia-notes-list]{
-  margin:0;
-  padding-left:20px;
+  margin-top:0;
+  margin-right:0;
+  margin-bottom:0;
+  padding-left:0;
   color:var(--muted-strong);
   font-size:13px;
   line-height:1.65;
 }
 .sprintpedia-order-description [data-sprintpedia-notes-list] li{
-  padding-left:2px;
+  padding-left:0;
   overflow-wrap:anywhere;
 }
 .sprintpedia-order-description>.sprintpedia-description-toggle{
@@ -3199,36 +3392,103 @@
   overflow-wrap:anywhere;
 }
 .sprintpedia-order-summary{
-  gap:var(--space-3);
-  padding:var(--space-4);
+  width:100%;
+  gap:0;
+  padding:10px 14px;
   border-color:rgba(var(--accent-rgb),.28);
-  border-radius:var(--radius-lg);
+  border-radius:var(--radius-sm);
   background:rgba(var(--accent-rgb),.06);
 }
 .sprintpedia-order-summary .summary-row{
-  align-items:flex-start;
+  flex-direction:row;
+  align-items:center;
+}
+.sprintpedia-order-summary .summary-row>span{
+  font-weight:800;
+  font-size:14px;
 }
 .sprintpedia-order-summary .summary-row>strong{
   text-align:right;
+  font-size:16px;
+  font-weight:800;
   overflow-wrap:anywhere;
 }
 .sprintpedia-order-payment-methods{
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-columns:minmax(0,1fr);
   gap:var(--space-2);
+  width:100%;
+}
+.sprintpedia-payment-controls{
+  display:flex;
+  flex-direction:column;
+  gap:var(--space-2);
+  width:100%;
+}
+.sprintpedia-payment-controls [data-sprintpedia-payment-status]{
+  margin:0;
+}
+.sprintpedia-payment-controls [data-sprintpedia-payment-status]:empty{
+  display:none;
 }
 .sprintpedia-order-payment-option{
   display:flex;
   align-items:center;
   gap:var(--space-2);
   min-width:0;
-  min-height:48px;
+  width:100%;
+  min-height:78px;
   padding:var(--space-2) var(--space-3);
   border:1px solid var(--border);
   border-radius:var(--radius-md);
   color:var(--text);
   font-size:13px;
   font-weight:700;
+}
+.sprintpedia-payment-icon{
+  width:40px;
+  height:40px;
+  flex:0 0 40px;
+  color:var(--primary-2);
+}
+.sprintpedia-payment-copy{
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  gap:4px;
+  min-width:0;
+}
+.sprintpedia-payment-copy strong{
+  font-size:13px;
+  line-height:1.3;
+}
+.sprintpedia-payment-copy small{
+  color:var(--muted-strong);
+  font-size:11px;
+  font-weight:500;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+.sprintpedia-order-qris-option{
+  justify-content:flex-start;
+}
+.sprintpedia-payment-qris-icon{
+  display:block;
+  width:min(170px,80%);
+  height:48px;
+  flex:0 1 170px;
+  color:var(--primary-2);
+}
+.sprintpedia-payment-sr-only{
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  margin:-1px;
+  overflow:hidden;
+  clip:rect(0,0,0,0);
+  white-space:nowrap;
+  border:0;
 }
 .sprintpedia-order-payment-option:has(input:checked){
   border-color:var(--focus);
@@ -3243,8 +3503,9 @@
 }
 .sprintpedia-order-actions{
   display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(120px,.45fr);
+  grid-template-columns:minmax(0,1fr);
   gap:var(--space-3);
+  width:100%;
 }
 .sprintpedia-order-actions .button{
   width:100%;
@@ -3261,24 +3522,16 @@
 }
 @media(max-width:860px){
   .store-sprintpedia-platform-grid{
-    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-columns:repeat(3,minmax(0,1fr));
   }
   .store-sprintpedia-catalog.has-bottom-nav{
-    padding-bottom:calc(var(--nav) + var(--space-6) + env(safe-area-inset-bottom,0px));
+    padding-bottom:var(--space-3);
   }
   .sprintpedia-order-page.has-bottom-nav{
-    padding-bottom:calc(var(--nav) + var(--space-7) + env(safe-area-inset-bottom,0px));
+    padding-bottom:var(--space-3);
   }
 }
 @media(max-width:480px){
-  .store-sprintpedia-platform-card{
-    min-height:116px;
-    padding:var(--space-3);
-    padding-right:30px;
-  }
-  .store-sprintpedia-platform-name{
-    font-size:14px;
-  }
   .sprintpedia-order-actions{
     grid-template-columns:minmax(0,1fr);
   }

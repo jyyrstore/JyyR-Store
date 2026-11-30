@@ -1,0 +1,16 @@
+<% const sprintpediaImageNames={
+  facebook:'FACEBOOK',google:'GOOGLE',instagram:'INSTAGRAM',kick:'KICK',
+  roblox:'ROBLOX',shopee:'SHOPEE',spotify:'SPOTIFY',telegram:'TELEGRAM',tiktok:'TIKTOK',
+  twitch:'TWITCH',twitter:'TWITTER',x:'X',whatsapp:'WHATSAPP',website:'WEBSITE',youtube:'YOUTUBE'
+}; %>
+<% const sprintpediaPlatformSuffix=String(platformKey||'').replace(/^sprintpedia-platform-/,''); %>
+<% const sprintpediaImageName=sprintpediaImageNames[sprintpediaPlatformSuffix]; %>
+<% const sprintpediaImageClass=typeof imageClass==='undefined'?'':imageClass; %>
+<% const sprintpediaImageDirectory=typeof imageDirectory!=='undefined'&&/^[a-z]+$/.test(String(imageDirectory))?String(imageDirectory)+'/':''; %>
+<% const sprintpediaFallbackIcon=typeof fallbackIcon==='undefined'?'category-management':fallbackIcon; %>
+<% const sprintpediaFallbackClass=typeof fallbackClass==='undefined'?'icon':fallbackClass; %>
+<% if(sprintpediaImageName){ %>
+  <img class="sprintpedia-platform-image <%= sprintpediaImageClass %>" src="/images/IMG_SSM_PANEL/<%= sprintpediaImageDirectory %>SSM_<%= sprintpediaImageName %>.webp" alt="" loading="lazy" decoding="async">
+<% } else { %>
+  <%- icon(sprintpediaFallbackIcon||'category-management',sprintpediaFallbackClass||'icon') %>
+<% } %>

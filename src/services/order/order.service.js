@@ -457,7 +457,7 @@ async function createWalletOrder(
   }
 
   if(!result?.duplicate){
-    await telegramOrderNotification.notifyCreatedOrder(result,result.items||[]).catch(()=>false);
+    await telegramOrderNotification.notifyCreatedOrder(result,(result.items||[]).map(item=>({...item,order_type:'store'}))).catch(()=>false);
   }
 
   return result;
@@ -709,7 +709,7 @@ async function createGatewayOrder(
   }
 
   if(!created?.duplicate){
-    await telegramOrderNotification.notifyCreatedOrder(created,created.items||[]).catch(()=>false);
+    await telegramOrderNotification.notifyCreatedOrder(created,(created.items||[]).map(item=>({...item,order_type:'store'}))).catch(()=>false);
   }
   return created;
 }
@@ -717,13 +717,13 @@ async function createGatewayOrder(
 async function ownerUpdateStatus(ownerId,orderId,status){
   const allowed=new Set(['PENDING','PAID','PROCESSING','COMPLETED','CANCELLED']);
   if(!allowed.has(status)) throw badRequest('INVALID_ORDER_STATUS','Status order tidak valid untuk aksi owner.');
-  return withTransaction(async(client)=>{
+  const updated=await withTransaction(async(client)=>{
     const order=(await client.query('select * from orders where id=$1 for update',[orderId])).rows[0];
     if(!order) throw notFound('Order tidak ditemukan.');
     const from=order.status;
     const valid=(from==='PAID'&&status==='PROCESSING')||(from==='PROCESSING'&&status==='COMPLETED')||(from==='PENDING'&&status==='CANCELLED')||(from===status);
     if(!valid) throw badRequest('INVALID_ORDER_TRANSITION',`Perubahan status ${from} → ${status} tidak diizinkan.`);
-    if(from===status) return order;
+    if(from===status) return {order,changed:false};
     if(status==='CANCELLED'&&order.payment_method!=='SANDBOX'){
       const items=(await client.query('select product_id,variant_id,quantity from order_items where order_id=$1',[orderId])).rows;
       for(const i of items){if(i.variant_id) await client.query('update product_variants set reserved_stock=greatest(reserved_stock-$2,0),updated_at=now() where id=$1',[i.variant_id,i.quantity]);else await client.query('update products set reserved_stock=greatest(reserved_stock-$2,0),updated_at=now() where id=$1',[i.product_id,i.quantity]);}
@@ -731,8 +731,12 @@ async function ownerUpdateStatus(ownerId,orderId,status){
     const updated=(await client.query("update orders set status=$2::order_status,completed_at=case when $2::order_status='COMPLETED'::order_status then now() else completed_at end,updated_at=now() where id=$1 returning *",[orderId,status])).rows[0];
     await client.query('insert into activity_logs(actor_user_id,action,entity_type,entity_id,metadata) values($1,$2,$3,$4,$5)',[ownerId,'OWNER_ORDER_STATUS','order',orderId,{from,to:status}]);
     await notifications.notify(order.user_id,{type:'ORDER',title:`Status order ${order.order_number} diperbarui`,body:`Status order sekarang ${status}.`,link:`/orders/${orderId}`},client);
-    return updated;
+    return {order:updated,changed:true};
   });
+  if(updated?.changed){
+    await telegramOrderNotification.notifyOrderStatusChanged({orderNumber:updated.order.order_number,status:updated.order.status}).catch(()=>false);
+  }
+  return updated.order;
 }
 
 async function getUserOrders(userId,opts){ return require('../../repositories/orders.repository').listForUser(userId,opts); }

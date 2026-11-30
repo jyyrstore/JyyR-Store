@@ -1,17 +1,11 @@
 <% const contentTypeLabels = { FILE: 'File', IMAGE: 'Gambar', VIDEO: 'Video', AUDIO: 'Audio', TEXT: 'Teks', LINK: 'Tautan' }; const accessTypeLabels = { PURCHASED: 'Setelah pembelian', PUBLIC: 'Publik', PREVIEW: 'Pratinjau' }; %> <% const paymentDetailsMarkup = payment ? include('../partials/payment-details', { payment, heading: 'Rincian Pembayaran', orderNumber: order.order_number }) : ''; %>
-<% if(dwigitalOrder){ %>
+<% if(typeof dwigitalOrder!=='undefined'&&dwigitalOrder){ %>
 <section
   class="page-shell"
   data-dwigital-order-detail="<%= order.id %>"
   data-payment-review-order-detail="<%= req.query.review ? order.id : '' %>"
 >
-  <div class="page-header">
-    <div>
-      <h1>Detail Pesanan Digital</h1>
-      <p>Informasi pembayaran, target, dan status pemrosesan supplier.</p>
-    </div>
-    <a class="button button-secondary" href="/orders">Kembali ke Pesanan</a>
-  </div>
+  <%- include('../partials/order-success-message') %>
 
   <div class="two-column">
     <div class="order-download-panel">
@@ -85,12 +79,6 @@
           </p>
         <% } %>
 
-        <% if(paymentDetailsMarkup){ %>
-          <div class="payment-details-shell">
-            <%- paymentDetailsMarkup %>
-          </div>
-        <% } %>
-
         <% if(payment&&String(payment.status||'').toUpperCase()==='PENDING'){ %>
           <a
             class="button button-primary button-block"
@@ -98,6 +86,11 @@
           >Lanjutkan pembayaran</a>
         <% } %>
       </div>
+      <% if(paymentDetailsMarkup){ %>
+        <div class="payment-details-shell">
+          <%- paymentDetailsMarkup %>
+        </div>
+      <% } %>
     </div>
 
     <aside class="summary-card">
@@ -118,50 +111,52 @@
         <span>Metode pembayaran</span>
         <strong><%= String(order.payment_method||'').toUpperCase()==='BALANCE' ? 'Saldo Wallet JYYR' : 'Gateway' %></strong>
       </div>
-      <a class="button button-secondary button-block" href="/orders">
-        Lihat semua pesanan
-      </a>
     </aside>
   </div>
 </section>
-<% } else if(sprintpediaOrder){ %>
+<% } else if(typeof sprintpediaOrder!=='undefined'&&sprintpediaOrder){ %>
 <section class="page-shell" data-sprintpedia-order-detail="<%= order.id %>" data-payment-review-order-detail="<%= req.query.review ? order.id : '' %>">
-  <div class="page-header">
-    <div><h1>Detail Pesanan SSM Panel</h1><p>Status diperbarui dari Sprintpedia.</p></div>
-    <a class="button button-secondary" href="/orders">Kembali ke Pesanan</a>
-  </div>
+  <%- include('../partials/order-success-message') %>
   <div class="two-column">
-    <div class="panel order-detail-table-card">
-      <div class="section-header order-detail-table-heading">
-        <div><h2><%= sprintpediaOrder.product_name_snapshot %></h2><span class="badge badge-<%= String(sprintpediaOrder.order_status||'').toLowerCase() %>"><%= labelStatus(sprintpediaOrder.order_status) %></span></div>
+    <div class="order-download-panel">
+      <div class="panel order-detail-table-card">
+        <div class="section-header order-detail-table-heading">
+          <div>
+            <h2><%= sprintpediaOrder.sprintpedia_platform_name||sprintpediaOrder.product_name_snapshot %></h2>
+            <span class="badge badge-<%= String(sprintpediaOrder.order_status||'').toLowerCase() %>"><%= labelStatus(sprintpediaOrder.order_status) %></span>
+          </div>
+          <span class="payment-title-divider" aria-hidden="true"></span>
+        </div>
+        <div class="order-detail-table-summary">
+          <div class="summary-row order-detail-table-row"><span>Nomor pesanan</span><b># <%= sprintpediaOrder.order_number %></b></div>
+          <div class="summary-row order-detail-table-row"><span>Layanan</span><b><%= sprintpediaOrder.service_name_snapshot %></b></div>
+          <div class="summary-row order-detail-table-row"><span>Target</span><b><%= sprintpediaOrder.target %></b></div>
+          <div class="summary-row order-detail-table-row"><span>Quantity</span><b><%= sprintpediaOrder.quantity %></b></div>
+          <% if(sprintpediaOrder.supplier_cost_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Harga Layanan</span><b><%= formatIDR(sprintpediaOrder.supplier_cost_snapshot) %></b></div><% } %>
+          <% if(sprintpediaOrder.markup_percent_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Pendapatan Toko (<%= sprintpediaOrder.markup_percent_snapshot %>%)</span><b><%= formatIDR(sprintpediaOrder.markup_amount_snapshot) %></b></div><% } %>
+          <% if(sprintpediaOrder.pre_transaction_total_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Harga Jual</span><b><%= formatIDR(sprintpediaOrder.pre_transaction_total_snapshot) %></b></div><div class="summary-row order-detail-table-row"><span>Biaya Transaksi</span><b><%= formatIDR(sprintpediaOrder.transaction_cost_snapshot) %></b></div><% } %>
+          <% if(sprintpediaOrder.submission_state==='pending_balance'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Sudah dibayar — menunggu saldo Sprintpedia</b></div><% } %>
+          <% if(sprintpediaOrder.submission_state==='unknown'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Sudah dibayar — sedang direkonsiliasi dengan Sprintpedia</b></div><% } %>
+          <div class="summary-row order-detail-table-row"><span>Status supplier</span><b><%= labelStatus(sprintpediaOrder.supplier_status) %></b></div>
+          <div class="summary-row order-detail-table-row"><span>Total</span><b><%= formatIDR(order.total) %></b></div>
+          <div class="summary-row order-detail-table-row"><span>Dibuat</span><b><%= formatDate(order.created_at) %></b></div>
+        </div>
+        <% if(sprintpediaOrder.custom_comments){ %><div class="section"><h3>Komentar</h3><pre class="content-text"><%= sprintpediaOrder.custom_comments %></pre></div><% } %>
+        <% if(payment&&String(payment.status||'').toUpperCase()==='PENDING'){ %><a class="button button-primary button-block" href="/payment/<%= payment.public_id||payment.id %>">Lanjutkan pembayaran</a><% } %>
       </div>
-      <div class="order-detail-table-summary">
-        <div class="summary-row order-detail-table-row"><span>Nomor pesanan</span><b># <%= sprintpediaOrder.order_number %></b></div>
-        <div class="summary-row order-detail-table-row"><span>Layanan</span><b><%= sprintpediaOrder.service_name_snapshot %></b></div>
-        <div class="summary-row order-detail-table-row"><span>Target</span><b><%= sprintpediaOrder.target %></b></div>
-        <div class="summary-row order-detail-table-row"><span>Quantity</span><b><%= sprintpediaOrder.quantity %></b></div>
-        <% if(sprintpediaOrder.supplier_cost_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Harga Layanan</span><b><%= formatIDR(sprintpediaOrder.supplier_cost_snapshot) %></b></div><% } %>
-        <% if(sprintpediaOrder.markup_percent_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Pendapatan Toko (<%= sprintpediaOrder.markup_percent_snapshot %>%)</span><b><%= formatIDR(sprintpediaOrder.markup_amount_snapshot) %></b></div><% } %>
-        <% if(sprintpediaOrder.pre_transaction_total_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Harga Jual</span><b><%= formatIDR(sprintpediaOrder.pre_transaction_total_snapshot) %></b></div><div class="summary-row order-detail-table-row"><span>Biaya Transaksi</span><b><%= formatIDR(sprintpediaOrder.transaction_cost_snapshot) %></b></div><% } %>
-        <% if(sprintpediaOrder.submission_state==='pending_balance'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Sudah dibayar — menunggu saldo Sprintpedia</b></div><% } %>
-        <% if(sprintpediaOrder.submission_state==='unknown'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Sudah dibayar — sedang direkonsiliasi dengan Sprintpedia</b></div><% } %>
-        <div class="summary-row order-detail-table-row"><span>Status supplier</span><b><%= labelStatus(sprintpediaOrder.supplier_status) %></b></div>
-        <div class="summary-row order-detail-table-row"><span>Total</span><b><%= formatIDR(order.total) %></b></div>
-        <div class="summary-row order-detail-table-row"><span>Dibuat</span><b><%= formatDate(order.created_at) %></b></div>
-      </div>
-      <% if(sprintpediaOrder.custom_comments){ %><div class="section"><h3>Komentar</h3><pre class="content-text"><%= sprintpediaOrder.custom_comments %></pre></div><% } %>
       <% if(paymentDetailsMarkup){ %><div class="payment-details-shell"><%- paymentDetailsMarkup %></div><% } %>
-      <% if(payment&&String(payment.status||'').toUpperCase()==='PENDING'){ %><a class="button button-primary button-block" href="/payment/<%= payment.public_id||payment.id %>">Lanjutkan pembayaran</a><% } %>
     </div>
-    <aside class="summary-card"><div class="eyebrow">Ringkasan pembayaran</div><div class="summary-row"><span>Produk</span><strong><%= sprintpediaOrder.product_name_snapshot %></strong></div><div class="summary-row"><span>Total</span><strong><%= formatIDR(order.total) %></strong></div><div class="summary-row"><span>Metode</span><strong><%= String(order.payment_method||'').toUpperCase()==='BALANCE' ? 'Saldo Wallet JYYR' : 'BuatQris' %></strong></div><a class="button button-secondary button-block" href="/orders">Lihat semua pesanan</a></aside>
+    <aside class="summary-card">
+      <div class="eyebrow">Ringkasan pembayaran</div>
+      <div class="summary-row"><span>Produk</span><strong><%= sprintpediaOrder.product_name_snapshot %></strong></div>
+      <div class="summary-row"><span>Total</span><strong><%= formatIDR(order.total) %></strong></div>
+      <div class="summary-row"><span>Metode pembayaran</span><strong><%= String(order.payment_method||'').toUpperCase()==='BALANCE' ? 'Saldo Wallet JYYR' : 'BuatQris' %></strong></div>
+    </aside>
   </div>
 </section>
 <% } else { %>
 <section class="page-shell" data-payment-review-order-detail="<%= req.query.review ? order.id : '' %>">
-<div class="order-success-message" role="status">
-  <h1><span class="order-success-icon" aria-hidden="true"><%- icon('shop-twotone') %></span><span>ORDER SUCCEED ✓</span></h1>
-  <p>Terima kasih atas kepercayaanmu. Semoga produk yang kamu beli bermanfaat dan memberikan pengalaman terbaik.</p>
-</div>
+<%- include('../partials/order-success-message') %>
 <div class="two-column"> <div class="order-download-panel">
 <% order.items.forEach(item=>{ %> <div class="section"> <div class="content-list order-detail-table-content-list"> <% if((item.contents||[]).length===0){ %><%- include('../partials/empty',{title:'Belum ada isi produk',description:'Belum ada isi produk yang ditambahkan untuk produk ini.'}) %><% } %> <% (item.contents||[]).forEach(c=>{ %> <article class="content-card"> <div class="content-main"><div class="order-item-content-meta"><% if(item.variant_icon_path || item.product_thumbnail_path){ %><img class="order-item-product-image" src="<%= assetUrl(publicAssetBucket,item.variant_icon_path || item.product_thumbnail_path) %>" alt="" width="44" height="44" loading="lazy" decoding="async"><% } %><div class="order-item-content-copy"><strong><%= item.variant_id ? (item.variant_label || item.product_name) : item.product_name %></strong><small><%= contentTypeLabels[c.type] || 'Konten' %> · <%= accessTypeLabels[c.access_type] || 'Akses terbatas' %></small></div></div>
 <% if(c.description){ %> <p class="content-description"><%= c.description %></p> <% } %> <% if(c.type==='TEXT' && c.allowed){ %> <div class="content-text"><%= c.text_content || '' %></div> <% } else if(c.type==='TEXT'){ %> <div class="content-lock-note"> Konten tersedia setelah pembayaran terverifikasi. </div> <% } %> <% if(c.type==='FILE'){ %> <div class="file-meta content-extra-meta"> <span><%= c.mime_type || 'File' %></span> <span><%= c.file_size ? (Number(c.file_size)/1024/1024).toFixed(2)+' MB' : '—' %></span> </div> <% } %> </div> <div class="content-side"> <span class="badge order-item-content-status"> <%= c.allowed ? (c.is_preview ? 'Pratinjau' : 'Tersedia') : 'Terkunci' %> </span> <% if(!c.allowed && c.type!=='TEXT' && !(c.type==='LINK' && c.url)){ %> <span class="muted small content-side-note">Pembelian diperlukan</span> <% } %> </div> <div class="content-side-actions"> <% if(c.type==='LINK' && c.url && c.allowed){ %> <button class="button button-primary button-small" type="button" data-download-content="<%= c.id %>" > Buka </button> <% } %> <% if(c.preview_url && ['IMAGE','VIDEO','AUDIO'].includes(c.type)){ %> <button class="button button-secondary button-small" type="button" data-open-content-url="<%= c.preview_url %>"> Pratinjau </button> <% } %> <% if(c.allowed && ['FILE','IMAGE','VIDEO','AUDIO'].includes(c.type)){ %> <button class="button button-primary button-small" type="button" data-download-content="<%= c.id %>"> Akses </button> <% } %> </div> </article> <% }) %> </div>

@@ -541,6 +541,7 @@ async function applySupplierSnapshot(
       `UPDATE orders
        SET status=CASE
              WHEN $2='success' THEN 'COMPLETED'::order_status
+             WHEN $2='partial' THEN 'PARTIAL'::order_status
              ELSE 'PROCESSING'::order_status
            END,
            completed_at=CASE
@@ -575,6 +576,8 @@ async function applySupplierSnapshot(
       duplicate:false,
       updated:true,
       order_id:orderId,
+      order_number:locked.order_number,
+      order_status:status==='success'?'COMPLETED':status==='partial'?'PARTIAL':'PROCESSING',
       previous_status:previousStatus,
       supplier_status:status,
       supplier_refunded:supplierRefunded

@@ -759,19 +759,21 @@ const ownerController={
  sprintpediaBalanceReconcile:async(req,res)=>{
    const provider=createSprintpediaFinancialProvider();
    const profile=await provider.getProfile();
+   const observedBalance=require('../services/sprintpedia/provider-balance.service').toProviderBalanceUnits(profile.balance);
    const result=await require('../repositories/sprintpedia-financial.repository').recordSupplierBalanceReconciliation({
-     actorUserId:req.user.id,observedBalance:profile.balance,...req.body
+     actorUserId:req.user.id,observedBalance,...req.body
    });
    await recordOwnerAudit(req,{action:'SPRINTPEDIA_BALANCE_RECONCILED',entityType:'sprintpedia_capital',entityId:result.id,
-     metadata:{observedBalance:profile.balance,evidenceReference:result.evidence_reference}});
+     metadata:{observedBalance:profile.balance,recordedWholeUnits:observedBalance,evidenceReference:result.evidence_reference}});
    return ok(res,result);
  },
  sprintpediaSupplierDebitReconcile:async(req,res)=>{
    const provider=createSprintpediaFinancialProvider();
    const profile=await provider.getProfile();
+   const observedBalanceNow=require('../services/sprintpedia/provider-balance.service').toProviderBalanceUnits(profile.balance);
    const repo=require('../repositories/sprintpedia-financial.repository');
    const result=await repo.reconcileSupplierDebit({orderId:req.params.id,actorUserId:req.user.id,
-     observedBalanceNow:profile.balance,...req.body});
+     observedBalanceNow,...req.body});
    if(result.reconciled!==false){
      await recordOwnerAudit(req,{action:'SPRINTPEDIA_SUPPLIER_DEBIT_RECONCILED',entityType:'sprintpedia_order',entityId:req.params.id,
        metadata:{verifiedSupplierDebit:Number(result.verified_supplier_debit),evidenceReference:result.evidence_reference}});

@@ -103,6 +103,7 @@ async function createApp() {
   const STATUS_LABELS = {
     PENDING: 'Menunggu',
     PROCESSING: 'Diproses',
+    PARTIAL: 'Partial',
     PAID: 'Berhasil',
     COMPLETED: 'Selesai',
     FAILED: 'Gagal',
@@ -263,6 +264,44 @@ async function start() {
     const app = await createApp();
     const env = loadEnv();
     const server = app.listen(env.PORT, () => console.log(`[JyyR Store] listening on ${env.APP_URL}`));
+    const runSprintpediaWalletTimeoutRefund=async()=>{
+      try{
+        const repository=require('./src/repositories/sprintpedia-orders.repository');
+        await require('./src/services/sprintpedia/order.service')
+          .recoverStaleSupplierSubmissions({repository,limit:25});
+        const result=await repository.refundUnconfirmedWalletOrders({limit:100});
+        if(result.refunded)console.log(`[JyyR Store] refunded ${result.refunded} unconfirmed Sprintpedia wallet order(s)`);
+      }catch(error){
+        console.error('[JyyR Store] Sprintpedia wallet timeout refund failed:',error.code||error.message);
+      }
+    };
+    const sprintpediaWalletRefundTimer=setInterval(()=>{void runSprintpediaWalletTimeoutRefund();},30_000);
+    sprintpediaWalletRefundTimer.unref();
+    void runSprintpediaWalletTimeoutRefund();
+    const runSprintpediaBalanceSync=async()=>{
+      try{
+        const env=loadEnv();
+        const provider=require('./src/services/sprintpedia/sprintpedia.service').createSprintpediaClient({
+          secretKey:env.SPRINTPEDIA_SECRET_KEY,
+          apiKey:env.SPRINTPEDIA_API_KEY,
+          contentType:env.SPRINTPEDIA_REQUEST_CONTENT_TYPE,
+          orderRequestVerified:env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED,
+          orderChargeVerified:env.SPRINTPEDIA_ORDER_CHARGE_VERIFIED,
+          orderSubmissionEnabled:env.SPRINTPEDIA_ORDER_SUBMISSION_ENABLED
+        });
+        const result=await require('./src/services/sprintpedia/financial-reconciliation.service')
+          .syncSprintpediaSupplierBalance({
+            provider,
+            repository:require('./src/repositories/sprintpedia-financial.repository')
+          });
+        if(result.synced)console.log('[JyyR Store] Sprintpedia provider balance synchronized.');
+      }catch(error){
+        console.error('[JyyR Store] Sprintpedia balance sync failed:',error.code||error.message);
+      }
+    };
+    const sprintpediaBalanceSyncTimer=setInterval(()=>{void runSprintpediaBalanceSync();},5*60_000);
+    sprintpediaBalanceSyncTimer.unref();
+    void runSprintpediaBalanceSync();
     let shuttingDown = false;
     const shutdown = async (signal) => {
       if (shuttingDown) return;
@@ -276,6 +315,8 @@ async function start() {
       }, 5000);
 
       try {
+        clearInterval(sprintpediaWalletRefundTimer);
+        clearInterval(sprintpediaBalanceSyncTimer);
         server.close();
 
         if (typeof server.closeIdleConnections === 'function') {

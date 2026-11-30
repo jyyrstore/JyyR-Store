@@ -19,6 +19,19 @@ const service={
 test('maps known platform names and keeps unknown categories for owner review',()=>{
   assert.equal(classifyPlatform('Instagram Followers'),'instagram');
   assert.equal(classifyPlatform('YouTube Views'),'youtube');
+  assert.equal(classifyPlatform('Google Maps Buzzer Indonesia'),'google');
+  assert.equal(classifyPlatform('Pre Order Create Gmail Fresh'),null);
+  assert.equal(classifyPlatform('Kick.com Live Stream Viewers'),'kick');
+  assert.equal(classifyPlatform('Linkedin Buzzer Indonesia'),null);
+  assert.equal(classifyPlatform('Roblox Favorites Asset'),'roblox');
+  assert.equal(classifyPlatform('SoundCloud Followers'),null);
+  assert.equal(classifyPlatform('Threads Buzzer Indonesia'),null);
+  assert.equal(classifyPlatform('TokoPedia Buzzer Indonesia'),null);
+  assert.equal(classifyPlatform('Twitch Live Stream Viewers'),'twitch');
+  assert.equal(classifyPlatform('Twitter Followers'),'x');
+  assert.equal(classifyPlatform('X Likes'),'x');
+  assert.equal(classifyPlatform('Website Traffic'),'website');
+  assert.equal(classifyPlatform('Whatsapp Channel Members'),'whatsapp');
   assert.equal(classifyPlatform('Unknown Social Network'),null);
 });
 
@@ -191,7 +204,17 @@ test('Sprintpedia detail shows per-thousand rate and a quantity quote, not a fix
   assert.match(detail,/data-sprintpedia-quantity/);
   assert.match(detail,/data-sprintpedia-comments/);
   assert.match(detail,/data-sprintpedia-order-status/);
+  assert.match(detail,/data-buatqris-minimum-amount/);
+  assert.match(detail,/initialWalletAvailable/);
+  assert.match(detail,/initialQrisAvailable/);
+  assert.doesNotMatch(detail,/value="BALANCE" checked/);
+  assert.match(detail,/data-sprintpedia-payment-status/);
   assert.match(client,/initializeSprintpediaOrderForm/);
+  assert.match(client,/walletBalance>=amount/);
+  assert.match(client,/amount>=buatqrisMinimum/);
+  assert.match(client,/if\(!selectedPayment\|\|selectedPayment\.disabled\)/);
+  assert.match(client,/if\(hasQuote&&!walletAvailable&&walletPayment\.checked\)walletPayment\.checked=false/);
+  assert.match(client,/if\(hasQuote&&!qrisAvailable&&qrisPayment\.checked\)qrisPayment\.checked=false/);
   assert.match(client,/api\.request\(`\/api\/sprintpedia\/quote\?/);
   assert.doesNotMatch(client,/const customerTotal=supplierCost\+BigInt\(margin\)/);
   assert.match(client,/expectedPreTransactionTotal/);
@@ -202,6 +225,15 @@ test('Sprintpedia detail shows per-thousand rate and a quantity quote, not a fix
   assert.match(client,/api\.request\('\/api\/sprintpedia\/orders'/);
   assert.doesNotMatch(owner,/data-provider-variant-price/);
   assert.doesNotMatch(owner,/data-provider-variant-margin/);
+});
+
+test('Sprintpedia platform without services keeps the checkout layout and shows an unavailable variant option',()=>{
+  const detail=require('node:fs').readFileSync('views/pages/sprintpedia-product-detail.ejs','utf8');
+  assert.doesNotMatch(detail,/if\(!sprintpediaPlatform\.groups\.length\)[\s\S]*partials\/empty/);
+  assert.match(detail,/data-jyyr-select-option data-value="" data-label="Varian Tidak Tersedia" aria-disabled="true" disabled>Varian Tidak Tersedia/);
+  assert.match(detail,/aria-labelledby="sprintpedia-input-heading">\s*<h2 id="sprintpedia-input-heading">Detail pesanan/);
+  assert.match(detail,/aria-labelledby="sprintpedia-payment-heading">\s*<h2 id="sprintpedia-payment-heading">Metode Pembayaran/);
+  assert.doesNotMatch(detail,/Belum ada kelompok layanan aktif untuk platform ini/);
 });
 
 test('Sprintpedia order selectors use the inline picker and Min/Max buttons read the active service',()=>{

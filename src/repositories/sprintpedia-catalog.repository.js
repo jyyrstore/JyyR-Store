@@ -5,7 +5,15 @@ const PLATFORMS=[
   ['tiktok','TikTok','tiktok'],['instagram','Instagram','instagram'],
   ['facebook','Facebook','facebook'],['youtube','YouTube','youtube'],
   ['spotify','Spotify','spotify'],['telegram','Telegram','telegram'],
-  ['shopee','Shopee','shopee']
+  ['shopee','Shopee','shopee'],['whatsapp','WhatsApp','whatsapp'],
+  ['google','Google','search'],
+  ['kick','Kick','play'],['roblox','Roblox','video-game'],
+  ['twitch','Twitch','video-game'],['x','X / Twitter','share'],
+  ['website','Website','link']
+];
+const EXCLUDED_PLATFORM_KEYS=[
+  'sprintpedia-platform-gmail','sprintpedia-platform-linkedin','sprintpedia-platform-soundcloud',
+  'sprintpedia-platform-threads','sprintpedia-platform-tokopedia'
 ];
 
 function categoryKey(name){
@@ -46,6 +54,7 @@ async function replaceSnapshot(services){
        order by incoming.category_key
        on conflict(category_key) do update set
          provider_category=excluded.provider_category,
+         platform_key=excluded.platform_key,
          updated_at=now()`,[snapshot]
     );
     await client.query(
@@ -72,7 +81,9 @@ async function replaceSnapshot(services){
          provider_category,platform_key is not null
        from jsonb_to_recordset($1::jsonb) as incoming(category_key text,provider_category text,platform_key text)
        order by category_key
-       on conflict(category_key) do nothing`,[snapshot]
+       on conflict(category_key) do update set
+         platform_category_key=excluded.platform_category_key,
+         updated_at=now()`,[snapshot]
     );
     await client.query(
       `insert into sprintpedia_display_variants(service_id,category_key,display_name,retail_price,margin,is_active,is_orderable,margin_per_order)
@@ -154,7 +165,8 @@ async function findOrderableService(serviceId){
      join sprintpedia_display_products product on product.category_key=variant.category_key
      join sprintpedia_display_categories category on category.category_key=product.category_key
      join sprintpedia_display_categories platform on platform.category_key=product.platform_category_key
-     where source.service_id=$1 limit 1`,[String(serviceId||'')]
+     where source.service_id=$1 and platform.category_key<>all($2::text[]) limit 1`,
+    [String(serviceId||''),EXCLUDED_PLATFORM_KEYS]
   );
   return result.rows[0]||null;
 }
@@ -170,7 +182,8 @@ async function findVisibleService(serviceId){
      join sprintpedia_display_products product on product.category_key=variant.category_key
      join sprintpedia_display_categories category on category.category_key=product.category_key
      join sprintpedia_display_categories platform on platform.category_key=product.platform_category_key
-     where source.service_id=$1 limit 1`,[String(serviceId||'')]
+     where source.service_id=$1 and platform.category_key<>all($2::text[]) limit 1`,
+    [String(serviceId||''),EXCLUDED_PLATFORM_KEYS]
   );
   return result.rows[0]||null;
 }
@@ -178,8 +191,11 @@ async function findVisibleService(serviceId){
 async function listPlatformCategories({includeInactive=true}={}){
   const result=await query(
     `select category_key,provider_category,platform_key,name,icon_key,sort_order,is_active,is_platform
-     from sprintpedia_display_categories where ($1::boolean or is_active=true)
-     order by is_platform desc,sort_order,name`,[includeInactive===true]
+     from sprintpedia_display_categories
+     where category_key<>all($2::text[])
+       and coalesce(platform_key,'')<>all($2::text[])
+       and ($1::boolean or is_active=true)
+     order by is_platform desc,sort_order,name`,[includeInactive===true,EXCLUDED_PLATFORM_KEYS]
   );
   return result.rows;
 }
@@ -201,10 +217,11 @@ async function listOwnerProducts({search='',limit=50,offset=0}={}){
      join sprintpedia_display_categories platform on platform.category_key=product.platform_category_key
      left join sprintpedia_catalog source on source.provider_category=category.provider_category
      left join sprintpedia_display_variants variant on variant.service_id=source.service_id
-     where ($1='' or product.display_name ilike '%'||$1||'%' or category.provider_category ilike '%'||$1||'%')
+     where product.platform_category_key<>all($4::text[])
+       and ($1='' or product.display_name ilike '%'||$1||'%' or category.provider_category ilike '%'||$1||'%')
      group by product.category_key,category.category_key,platform.category_key
      order by platform.sort_order,category.sort_order,product.sort_order,product.display_name
-     limit $2 offset $3`,[term,safeLimit,safeOffset]
+     limit $2 offset $3`,[term,safeLimit,safeOffset,EXCLUDED_PLATFORM_KEYS]
   );
   return result.rows;
 }
@@ -213,8 +230,9 @@ async function countOwnerProducts({search=''}={}){
   const result=await query(
     `select count(*)::integer count from sprintpedia_display_products product
      join sprintpedia_display_categories category on category.category_key=product.category_key
-     where ($1='' or product.display_name ilike '%'||$1||'%' or category.provider_category ilike '%'||$1||'%')`,
-    [String(search||'').trim()]
+     where product.platform_category_key<>all($2::text[])
+       and ($1='' or product.display_name ilike '%'||$1||'%' or category.provider_category ilike '%'||$1||'%')`,
+    [String(search||'').trim(),EXCLUDED_PLATFORM_KEYS]
   );
   return Number(result.rows[0]?.count||0);
 }
@@ -233,8 +251,8 @@ async function findOwnerProduct(categoryKey){
      join sprintpedia_display_categories platform on platform.category_key=product.platform_category_key
      join sprintpedia_catalog source on source.provider_category=category.provider_category
      join sprintpedia_display_variants variant on variant.service_id=source.service_id
-     where product.category_key=$1
-     order by variant.sort_order,source.service_id`,[categoryKey]
+     where product.category_key=$1 and product.platform_category_key<>all($2::text[])
+     order by variant.sort_order,source.service_id`,[categoryKey,EXCLUDED_PLATFORM_KEYS]
   );
   if(!result.rows.length)return null;
   const first=result.rows[0];
@@ -314,11 +332,16 @@ async function updateDisplayCategory(categoryKey,input={}){
     const result=await client.query(
       `update sprintpedia_display_categories set name=$2,icon_key=$3,sort_order=$4,is_active=$5,
          platform_key=case when is_platform then platform_key else $6 end,updated_at=now()
-       where category_key=$1 and (is_platform or $6 in (
+       where category_key=$1 and category_key<>all($7::text[])
+         and coalesce(platform_key,'')<>all($7::text[])
+         and (is_platform or $6 in (
          'sprintpedia-platform-tiktok','sprintpedia-platform-instagram','sprintpedia-platform-facebook',
          'sprintpedia-platform-youtube','sprintpedia-platform-spotify','sprintpedia-platform-telegram',
-         'sprintpedia-platform-shopee','sprintpedia-unmapped')) returning *`,
-      [categoryKey,String(input.name||'').trim(),input.iconKey||null,Number(input.sortOrder),input.isActive===true,platformKey]
+         'sprintpedia-platform-shopee','sprintpedia-platform-whatsapp','sprintpedia-platform-google',
+         'sprintpedia-platform-kick',
+         'sprintpedia-platform-roblox','sprintpedia-platform-twitch','sprintpedia-platform-x',
+         'sprintpedia-platform-website','sprintpedia-unmapped')) returning *`,
+      [categoryKey,String(input.name||'').trim(),input.iconKey||null,Number(input.sortOrder),input.isActive===true,platformKey,EXCLUDED_PLATFORM_KEYS]
     );
     if(!result.rowCount)throw configError('SPRINTPEDIA_CATEGORY_NOT_FOUND','Kategori atau platform tidak valid.',404);
     if(!result.rows[0].is_platform){
@@ -382,9 +405,10 @@ async function listVisibleCatalog({orderabilityEnabled=false,preserveProviderOrd
      join sprintpedia_catalog source on source.provider_category=category.provider_category
      join sprintpedia_display_variants variant on variant.service_id=source.service_id
      where platform.is_platform and platform.category_key<>'sprintpedia-unmapped'
+       and platform.category_key<>all($2::text[])
        and platform.is_active and category.is_active and product.is_active and source.is_active and variant.is_active
      order by ${orderBy}`,
-    [orderabilityEnabled===true]
+    [orderabilityEnabled===true,EXCLUDED_PLATFORM_KEYS]
   );
   return result.rows;
 }
@@ -403,10 +427,11 @@ async function listPublicCatalog({orderabilityEnabled=false}={}){
      join sprintpedia_catalog source on source.provider_category=category.provider_category
      join sprintpedia_display_variants variant on variant.service_id=source.service_id
      where platform.is_platform and platform.category_key<>'sprintpedia-unmapped'
+       and platform.category_key<>all($2::text[])
        and platform.is_active and category.is_active and product.is_active and source.is_active and variant.is_active
        and $1::boolean and variant.is_orderable
      order by platform.sort_order,category.sort_order,product.sort_order,variant.sort_order,source.service_id`,
-    [orderabilityEnabled===true]
+    [orderabilityEnabled===true,EXCLUDED_PLATFORM_KEYS]
   );
   return result.rows;
 }

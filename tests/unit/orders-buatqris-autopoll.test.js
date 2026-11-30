@@ -37,6 +37,24 @@ test('orders page polls pending BuatQris status through the server API', () => {
   assert.match(view, /window\.location\.reload\(\)/);
 });
 
+test('Sprintpedia order cards show platform icon, transaction ID, status, platform, and price',()=>{
+  const sprintpediaCard=fs.readFileSync(
+    path.join(root,'views/partials/sprintpedia-order-history-item.ejs'),'utf8'
+  );
+  const platformImage=fs.readFileSync(
+    path.join(root,'views/partials/sprintpedia-platform-image.ejs'),'utf8'
+  );
+  assert.match(repo,/platform\.name as sprintpedia_platform_name/);
+  assert.match(repo,/platform\.icon_key as sprintpedia_platform_icon_key/);
+  assert.match(view,/if\(o\.is_sprintpedia\)/);
+  assert.match(sprintpediaCard,/fallbackIcon:order\.sprintpedia_platform_icon_key/);
+  assert.match(platformImage,/const sprintpediaFallbackIcon=typeof fallbackIcon/);
+  assert.match(platformImage,/icon\(sprintpediaFallbackIcon\|\|'category-management'/);
+  assert.match(sprintpediaCard,/order\.sprintpedia_platform_name\|\|order\.product_name/);
+  assert.match(sprintpediaCard,/sprintpedia-order-history-row/);
+  assert.match(sprintpediaCard,/formatIDR\(order\.line_total\)/);
+});
+
 test('history, orders, and dashboard render one card per order item', () => {
   const history = fs.readFileSync(
     path.join(root, 'views/pages/history.ejs'),
@@ -63,7 +81,7 @@ test('history, orders, and dashboard render one card per order item', () => {
   ]) {
     for (const marker of [
       'orders.forEach(o=>{',
-      'class="list-card"',
+      'class="list-card',
       'class="order-list-main"',
       'class="order-list-copy"',
       'class="order-item-product-image"',
@@ -146,7 +164,8 @@ test('Dwigital sidecar orders appear in customer order history and cards',()=>{
     'views/pages/dashboard.ejs'
   ]){
     const view=fs.readFileSync(path.join(root,file),'utf8');
-    assert.match(view,/o\.is_dwigital\s*\|\|\s*o\.is_sprintpedia\)?\s*\?/);
+    assert.match(view,/o\.is_dwigital\s*\?/);
+    assert.match(view,/o\.is_sprintpedia/);
   }
 });
 
@@ -314,7 +333,7 @@ test('order detail orders content, Produk Digital, and payment cards', () => {
   assert.notEqual(localBranchStart,-1,'Branch pesanan lokal harus tersedia.');
 
   const localOrderDetail = orderDetail.slice(localBranchStart);
-  const successMessageIndex = localOrderDetail.indexOf('class="order-success-message"');
+  const successMessageIndex = localOrderDetail.indexOf("include('../partials/order-success-message')");
   const contentCardIndex = localOrderDetail.indexOf('class="content-card"');
   const productSummaryIndex = localOrderDetail.indexOf(
     '<div class="panel order-detail-table-card">'
@@ -334,15 +353,15 @@ test('order detail orders content, Produk Digital, and payment cards', () => {
     'Urutan kartu harus konten, Produk Digital, lalu Rincian Pembayaran.'
   );
   assert.ok(
-    orderDetail.includes('ORDER SUCCEED ✓') &&
-    orderDetail.includes('Terima kasih atas kepercayaanmu. Semoga produk yang kamu beli bermanfaat dan memberikan pengalaman terbaik.'),
+    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('ORDER SUCCEED ✓') &&
+    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('Terima kasih atas kepercayaanmu. Semoga produk yang kamu beli bermanfaat dan memberikan pengalaman terbaik.'),
     'Greeting pembeli harus menggunakan teks yang ditentukan.'
   );
 
   const registeredIcons = require('../../src/utils/icons').icons;
   assert.ok(
     registeredIcons['shop-twotone'] &&
-    orderDetail.includes("icon('shop-twotone')"),
+    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes("icon('shop-twotone')"),
     'Greeting harus menggunakan ikon toko yang sama dengan navigasi /store.'
   );
 });

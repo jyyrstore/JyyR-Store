@@ -1,5 +1,7 @@
 const PLATFORM_KEYS=Object.freeze([
-  'tiktok','instagram','facebook','youtube','spotify','telegram','shopee'
+  'tiktok','instagram','facebook','youtube','spotify','telegram','shopee','whatsapp',
+  'google','kick','roblox',
+  'twitch','x','website'
 ]);
 const SPRINTPEDIA_PRICE_UNIT='per_1000';
 const sprintpediaGroupCollator=new Intl.Collator('id',{sensitivity:'base',numeric:true});
@@ -123,12 +125,29 @@ function bool(value,name){
   return value;
 }
 
+function descriptionRefill(description){
+  const lines=String(description||'').replace(/<br\s*\/?>/gi,'\n');
+  const value=lines.match(/(?:^|\n)\s*refill\s*:\s*([^\r\n]*)/i)?.[1]?.trim();
+  if(value===undefined)return null;
+  if(/^(?:tidak|no|false|0|n\/?a|none|tanpa refill|-)$/i.test(value)){
+    return {eligible:false,days:null};
+  }
+  const numberMatch=/^(\d+)\s*(?:hari|days?)?/i.exec(value);
+  if(/^(?:ya|yes|true)$/i.test(value)||Boolean(numberMatch&&Number(numberMatch[1])>0)){
+    const dayMatch=/^(\d+)\s*(?:hari|days?)/i.exec(value);
+    return {eligible:true,days:dayMatch?Number(dayMatch[1]):null};
+  }
+  return null;
+}
+
 function classifyPlatform(category){
   const normalized=String(category||'').toLowerCase();
   const aliases={
     tiktok:['tiktok'],instagram:['instagram'],facebook:['facebook'],
     youtube:['youtube','yt'],spotify:['spotify'],telegram:['telegram','tg'],
-    shopee:['shopee']
+    shopee:['shopee'],whatsapp:['whatsapp'],google:['google'],
+    kick:['kick'],roblox:['roblox'],twitch:['twitch'],x:['twitter','x'],
+    website:['website']
   };
   for(const platform of PLATFORM_KEYS){
     if(aliases[platform].some(alias=>new RegExp(`(^|[^a-z0-9])${alias}([^a-z0-9]|$)`,'i').test(normalized))){
@@ -158,8 +177,15 @@ function normalizeService(raw){
   const min=integer(raw.min,'Minimum',{minimum:1,required:true});
   const max=integer(raw.max,'Maksimum',{minimum:1,required:true});
   if(min>max)throw catalogError('SPRINTPEDIA_INVALID_SERVICE','Batas quantity layanan Sprintpedia tidak valid.');
-  const refillDays=integer(raw.refill_days,'Masa refill');
+  const refillDaysFromProvider=integer(raw.refill_days,'Masa refill');
   const avgTime=raw.avg_time===undefined||raw.avg_time===null?null:text(raw.avg_time,'Estimasi waktu',120);
+  const description=raw.description===undefined||raw.description===null?'':text(raw.description,'Deskripsi',5000);
+  const providerRefill=bool(raw.refill,'Refill');
+  const describedRefill=descriptionRefill(description);
+  const refillEligible=describedRefill?.eligible??providerRefill;
+  const refillDays=refillEligible
+    ?describedRefill?.days??refillDaysFromProvider
+    :null;
   return {
     service_id:id,
     provider_type:text(raw.type,'Tipe',80),
@@ -169,9 +195,9 @@ function normalizeService(raw){
     supplier_price_unit:SPRINTPEDIA_PRICE_UNIT,
     minimum_quantity:min,
     maximum_quantity:max,
-    description:raw.description===undefined||raw.description===null?'':text(raw.description,'Deskripsi',5000),
+    description,
     cancel_eligible:bool(raw.cancel,'Cancel'),
-    refill_eligible:bool(raw.refill,'Refill'),
+    refill_eligible:refillEligible,
     refill_days:refillDays,
     avg_time:avgTime,
     platform_key:classifyPlatform(category),

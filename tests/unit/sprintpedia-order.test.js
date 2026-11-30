@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {calculateOrderPrice,validateOrderInput,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions}=require('../../src/services/sprintpedia/order.service');
+const {BUATQRIS_MINIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../src/config/payment');
 
 const primary={service_id:'25',provider_type:'primary',minimum_quantity:10,maximum_quantity:100,is_active:true,source_active:true,display_active:true};
 const comments={...primary,provider_type:'custom_comments'};
@@ -214,14 +215,15 @@ test('status polling failure leaves supplier reservation untouched for reconcili
   assert.equal(reservation,'RECONCILIATION_REQUIRED');
 });
 
-function purchaseHarness({type='primary',method='BALANCE',duplicate=false,telegram={notifyCreatedOrder:async()=>true}}={}){
+function purchaseHarness({type='primary',method='BALANCE',duplicate=false,duplicateState='submitted',telegram={notifyCreatedOrder:async()=>true},supplierPrice=27000,quantity=50,createLocalOrderOverride=null}={}){
   const key=Buffer.alloc(32,7).toString('base64');
-  const order={service_id:'2549',provider_type:type,supplier_price:27000,supplier_price_unit:'per_1000',
+  const order={service_id:'2549',provider_type:type,supplier_price:supplierPrice,supplier_price_unit:'per_1000',
     minimum_quantity:1,maximum_quantity:1000,margin_per_order:100,is_orderable:true,
     source_active:true,variant_active:true,product_active:true,category_active:true,platform_active:true};
+  const quote=calculateOrderPrice(order,quantity);
   const calls={created:[],submitted:0,payments:0,verified:0,profileReads:0,paymentOrderTotal:null};
   const repository={
-    createLocalOrder:async input=>{calls.created.push(input);return {duplicate,order:{id:'local-1',total:2025,status:method==='BALANCE'?'PAID':'PENDING',payment_method:method,...(duplicate?{supplier_cost_snapshot:1350,transaction_cost_snapshot:0,margin_snapshot:675,markup_percent_snapshot:50,retail_price_snapshot:2025}:{})}};},
+    createLocalOrder:async input=>{calls.created.push(input);if(createLocalOrderOverride)return createLocalOrderOverride(input);return {duplicate,order:{id:'local-1',total:quote.customerTotal,status:method==='BALANCE'?'PAID':'PENDING',payment_method:method,...(duplicate?{paid_at:new Date().toISOString(),submission_state:duplicateState,supplier_cost_snapshot:quote.supplierCost,transaction_cost_snapshot:0,margin_snapshot:quote.markupAmount,markup_percent_snapshot:50,retail_price_snapshot:quote.customerTotal}:{})}};},
     markPaymentVerified:async()=>{calls.verified+=1;},
     claimSupplierSubmission:async()=>({claimed:true,supplierCostRequired:1350,parameters:{service:'2549',target:'target',quantity:50,...(type==='custom_comments'?{custom_comments:'alpha\nbeta'}:{})}}),
     markSupplierSubmitted:async()=>{},markSubmissionUnknown:async()=>{},markSubmissionRejected:async()=>{}
@@ -237,13 +239,13 @@ function purchaseHarness({type='primary',method='BALANCE',duplicate=false,telegr
       BUATQRIS_TEST_MODE:true,ENCRYPTION_KEY:key},
     repository,catalogRepository:{findOrderableService:async()=>order},provider,
     telegram,
-    payment:{createForOrder:async(_userId,createdOrder)=>{calls.payments+=1;calls.paymentOrderTotal=createdOrder.total;return {payment:{id:'payment-1',status:'PENDING',raw_reference:{total_amount:2050}}};}},
+    payment:{createForOrder:async(_userId,createdOrder)=>{calls.payments+=1;calls.paymentOrderTotal=createdOrder.total;return {payment:{id:'payment-1',status:'PENDING',raw_reference:{total_amount:Number(createdOrder.total)+25}}};}},
     paymentRepository:{findLatestForOrderForUser:async()=>({status:'PENDING'})}
   });
   const input={userId:'8d2aa899-32ce-4f8d-a895-11dcd9fd7a50',idempotencyKey:'idem-key-123',
-    serviceId:'2549',target:'target',quantity:50,paymentMethod:method,
-    expectedPreTransactionTotal:2025,...(type==='custom_comments'?{customComments:'alpha\nbeta'}:{})};
-  return {service,input,calls};
+    serviceId:'2549',target:'target',quantity,paymentMethod:method,
+    expectedPreTransactionTotal:quote.preTransactionTotal,...(type==='custom_comments'?{customComments:'alpha\nbeta'}:{})};
+  return {service,input,calls,quote};
 }
 
 test('wallet checkout persists a price snapshot, verifies debit, then submits once',async()=>{
@@ -270,6 +272,71 @@ test('QRIS checkout creates local pending order and payment without supplier sub
   assert.equal(harness.calls.created[0].transactionCostSnapshot,0);
   assert.equal(result.quote.customerTotal,2025);
   assert.equal(result.quote.transactionCost,0);
+});
+
+test('BuatQris amount eligibility uses its Rp1,000 boundary only',()=>{
+  assert.equal(BUATQRIS_MINIMUM_AMOUNT,1000);
+  for(const amount of [165,500,999])assert.equal(isValidBuatQrisAmount(amount),false);
+  for(const amount of [1000,1001])assert.equal(isValidBuatQrisAmount(amount),true);
+});
+
+test('Sprintpedia rejects sub-minimum BuatQris quotes before creating an order or payment',async()=>{
+  const cases=[[165,109001],[500,332001],[999,665001]];
+  for(const [amount,supplierPrice] of cases){
+    const harness=purchaseHarness({method:'GATEWAY',supplierPrice,quantity:1});
+    assert.equal(harness.quote.preTransactionTotal,amount);
+    if(amount===165)harness.input.expectedPreTransactionTotal=1000;
+    await assert.rejects(harness.service.createOrder(harness.input),{
+      code:'BUATQRIS_INVALID_AMOUNT',
+      message:'Nominal QRIS minimum Rp1.000. Pilih Wallet atau tingkatkan quantity layanan.'
+    });
+    assert.equal(harness.calls.created.length,0);
+    assert.equal(harness.calls.payments,0);
+    assert.equal(harness.calls.submitted,0);
+  }
+});
+
+test('invalid payment method is rejected before creating an order',async()=>{
+  const harness=purchaseHarness({method:'GATEWAY'});
+  harness.input.paymentMethod='CREDIT';
+  await assert.rejects(harness.service.createOrder(harness.input),{code:'SPRINTPEDIA_CHECKOUT_INVALID'});
+  assert.equal(harness.calls.created.length,0);
+  assert.equal(harness.calls.payments,0);
+});
+
+test('BuatQris accepts the minimum boundary and the next Rupiah for Sprintpedia',async()=>{
+  assert.equal(isValidBuatQrisAmount(1000),true);
+  const harness=purchaseHarness({method:'GATEWAY',supplierPrice:666001,quantity:1});
+  assert.equal(harness.quote.preTransactionTotal,1001);
+  const result=await harness.service.createOrder(harness.input);
+  assert.equal(result.order.total,1001);
+  assert.equal(harness.calls.created.length,1);
+  assert.equal(harness.calls.payments,1);
+  assert.equal(harness.calls.submitted,0);
+});
+
+test('Wallet checkout remains available below the BuatQris minimum when balance is sufficient',async()=>{
+  const cases=[[165,109001],[500,332001],[999,665001]];
+  for(const [amount,supplierPrice] of cases){
+    const harness=purchaseHarness({method:'BALANCE',supplierPrice,quantity:1});
+    assert.equal(harness.quote.customerTotal,amount);
+    const result=await harness.service.createOrder(harness.input);
+    assert.equal(result.order.total,amount);
+    assert.equal(harness.calls.created.length,1);
+    assert.equal(harness.calls.payments,0);
+    assert.equal(harness.calls.verified,1);
+    assert.equal(harness.calls.submitted,1);
+  }
+});
+
+test('Wallet checkout under Rp1,000 still rejects insufficient balance through the existing wallet path',async()=>{
+  const harness=purchaseHarness({method:'BALANCE',supplierPrice:109001,quantity:1,
+    createLocalOrderOverride:async()=>{throw Object.assign(new Error('Saldo Wallet JYYR tidak mencukupi.'),{code:'INSUFFICIENT_BALANCE',status:400});}});
+  await assert.rejects(harness.service.createOrder(harness.input),{code:'INSUFFICIENT_BALANCE'});
+  assert.equal(harness.calls.created.length,1);
+  assert.equal(harness.calls.payments,0);
+  assert.equal(harness.calls.verified,0);
+  assert.equal(harness.calls.submitted,0);
 });
 
 test('Sprintpedia notifies only newly committed orders and isolates Telegram failures',async()=>{
@@ -349,17 +416,18 @@ test('QRIS timeout refund uses the actual total_amount and refuses missing settl
 test('pending balance retries fulfillment and refunds only at the persisted 30 minute deadline',async()=>{
   let refundCalls=0,submissions=0;
   const repository={
-    listPaidOrdersPendingBalance:async()=>[{order_id:'paid-order',supplier_cost_snapshot:936,payment_verified_at:'2026-11-29T00:00:00.000Z'}],
+    listPaidOrdersPendingBalance:async()=>[{order_id:'paid-order',supplier_cost_snapshot:936,
+      payment_verified_at:'2026-11-29T00:00:00.000Z',balance_shortage_at:'2026-11-29T00:10:00.000Z'}],
     refundExpiredPendingBalance:async()=>{refundCalls++;return {refunded:true};},
     claimSupplierSubmission:async()=>({claimed:false,state:'pending_balance'}),
     markSupplierPendingBalance:async()=>{},markSupplierSubmitted:async()=>{submissions++;},
     markSubmissionUnknown:async()=>{},markSubmissionRejected:async()=>{}
   };
   const provider={orderSubmissionEnabled:true,getProfile:async()=>({balance:900}),createOrder:async()=>{submissions++;}};
-  const before=await reconcilePaidPendingBalanceOrders({repository,provider,now:Date.parse('2026-11-29T00:29:59.999Z')});
+  const before=await reconcilePaidPendingBalanceOrders({repository,provider,now:Date.parse('2026-11-29T00:39:59.999Z')});
   assert.equal(before.pending,1);
   assert.equal(refundCalls,0);
-  const due=await reconcilePaidPendingBalanceOrders({repository,provider,now:Date.parse('2026-11-29T00:30:00.000Z')});
+  const due=await reconcilePaidPendingBalanceOrders({repository,provider,now:Date.parse('2026-11-29T00:40:00.000Z')});
   assert.equal(due.refunded,1);
   assert.equal(refundCalls,1);
   assert.equal(submissions,0);
@@ -436,6 +504,30 @@ test('duplicate checkout does not debit or submit again and returns stored quote
   assert.equal(result.quote.customerTotal,2025);
   assert.equal(harness.calls.submitted,0);
   assert.equal(harness.calls.verified,0);
+});
+
+test('duplicate wallet checkout resumes a recent paid order that was not submitted',async()=>{
+  const harness=purchaseHarness({duplicate:true,duplicateState:'not_submitted'});
+  const result=await harness.service.createOrder(harness.input);
+  assert.equal(result.duplicate,true);
+  assert.equal(result.fulfillment.submitted,true);
+  assert.equal(harness.calls.verified,1);
+  assert.equal(harness.calls.submitted,1);
+  assert.equal(harness.calls.created.length,1);
+});
+
+test('wallet idempotency checks an existing order before locking or debiting its balance',()=>{
+  const source=require('node:fs').readFileSync('src/repositories/sprintpedia-orders.repository.js','utf8');
+  const createLocalOrder=source.slice(source.indexOf('async function createLocalOrder'),source.indexOf('async function markPaymentVerified'));
+  const lock=createLocalOrder.indexOf('pg_advisory_xact_lock');
+  const existing=createLocalOrder.indexOf('if(existing)');
+  const walletDebit=createLocalOrder.indexOf("if(paymentMethod==='BALANCE')");
+  const walletLock=createLocalOrder.indexOf('for update',[walletDebit]);
+  const ledger=createLocalOrder.indexOf("'PURCHASE'",walletDebit);
+  assert.ok(lock>=0&&lock<existing);
+  assert.ok(existing>=0&&existing<walletDebit);
+  assert.ok(walletDebit>=0&&walletDebit<walletLock);
+  assert.ok(walletLock>=0&&walletLock<ledger);
 });
 
 test('purchase stays closed while any feature gate is false',async()=>{

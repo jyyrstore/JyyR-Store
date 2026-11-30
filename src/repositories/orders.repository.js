@@ -100,7 +100,9 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            false as is_dwigital,
            null::text as dwigital_supplier_status,
            false as is_sprintpedia,
-           null::text as sprintpedia_supplier_status
+           null::text as sprintpedia_supplier_status,
+           null::text as sprintpedia_platform_name,
+           null::text as sprintpedia_platform_icon_key
          from orders o
          join order_items oi
            on oi.order_id=o.id
@@ -147,7 +149,9 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            true as is_dwigital,
            digital.supplier_status as dwigital_supplier_status,
            false as is_sprintpedia,
-           null::text as sprintpedia_supplier_status
+           null::text as sprintpedia_supplier_status,
+           null::text as sprintpedia_platform_name,
+           null::text as sprintpedia_platform_icon_key
          from orders o
          join dwigital_orders digital
            on digital.order_id=o.id
@@ -182,13 +186,17 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            false as is_dwigital,
            null::text as dwigital_supplier_status,
            true as is_sprintpedia,
-           sprint.supplier_status as sprintpedia_supplier_status
+           sprint.supplier_status as sprintpedia_supplier_status,
+           platform.name as sprintpedia_platform_name,
+           platform.icon_key as sprintpedia_platform_icon_key
          from orders o
          join sprintpedia_orders sprint on sprint.order_id=o.id
          left join sprintpedia_display_variants sprint_variant
            on sprint_variant.service_id=sprint.service_id
          left join sprintpedia_display_products display
            on display.category_key=sprint_variant.category_key
+         left join sprintpedia_display_categories platform
+           on platform.category_key=display.platform_category_key
          where o.user_id=$1
        ),
        page_items as (

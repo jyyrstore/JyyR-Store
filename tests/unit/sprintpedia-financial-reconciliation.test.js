@@ -7,7 +7,8 @@ const {
   orderPendingCapitalFifo,
   calculateVerifiedProfit,
   prepareManualSprintpediaTopUp,
-  confirmManualSprintpediaTopUp
+  confirmManualSprintpediaTopUp,
+  syncSprintpediaSupplierBalance
 }=require('../../src/services/sprintpedia/financial-reconciliation.service');
 const canonicalOrderRepository=require('../../src/repositories/sprintpedia-orders.repository');
 
@@ -46,6 +47,63 @@ test('manual top-up mismatch stays unconfirmed and does not write a confirmation
   assert.equal(confirmed,0);
 });
 
+test('automatic profile sync floors provider decimals and persists current whole-unit balance',async()=>{
+  const now=Date.now();
+  const calls=[];
+  let released=0;
+  const result=await syncSprintpediaSupplierBalance({now,provider:{getProfile:async()=>({balance:6118.41})},repository:{
+    acquireSupplierProcessorLock:async()=> 'lease-1',
+    releaseSupplierProcessorLock:async()=>{released++;},
+    getSupplierBalanceSyncState:async()=>({reconciliation_status:'RECONCILIATION_REQUIRED',active_reservations:0,pending_manual_topups:0}),
+    recordAutomaticSupplierBalanceSnapshot:async input=>{calls.push(input);return {synced:true,state:'ready',balance:input.observedBalance};}
+  }});
+  assert.deepEqual(calls,[{observedBalance:6118,exactBalance:6118.41}]);
+  assert.deepEqual(result,{synced:true,state:'ready',balance:6118});
+  assert.equal(released,1);
+});
+
+test('automatic profile sync waits while supplier reservations or a manual top-up are unresolved',async()=>{
+  for(const state of [
+    {active_reservations:1,pending_manual_topups:0},
+    {active_reservations:0,pending_manual_topups:1}
+  ]){
+    let profileReads=0;
+    const result=await syncSprintpediaSupplierBalance({provider:{getProfile:async()=>{profileReads++;return {balance:500};}},repository:{
+      getSupplierBalanceSyncState:async()=>({reconciliation_status:'READY',...state}),
+      recordAutomaticSupplierBalanceSnapshot:async()=>assert.fail('must not write while unresolved')
+    }});
+    assert.equal(result.synced,false);
+    assert.equal(profileReads,0);
+  }
+});
+
+test('automatic profile sync quietly skips while another supplier worker owns the lease',async()=>{
+  let profileReads=0;
+  const result=await syncSprintpediaSupplierBalance({provider:{getProfile:async()=>{profileReads++;return {balance:500};}},repository:{
+    acquireSupplierProcessorLock:async()=>null,
+    getSupplierBalanceSyncState:async()=>assert.fail('must skip before reading state'),
+    recordAutomaticSupplierBalanceSnapshot:async()=>assert.fail('must not write while locked')
+  }});
+  assert.deepEqual(result,{synced:false,state:'processor_locked'});
+  assert.equal(profileReads,0);
+});
+
+test('automatic profile sync is throttled and wired to a protected five-minute cron',()=>{
+  const now=Date.now();
+  const cron=fs.readFileSync('src/controllers/cron.controller.js','utf8');
+  const routes=fs.readFileSync('src/routes/index.js','utf8');
+  const server=fs.readFileSync('server.js','utf8');
+  const config=JSON.parse(fs.readFileSync('vercel.json','utf8'));
+  assert.equal(config.crons.some(job=>job.path==='/api/cron/sprintpedia-balance-sync'&&job.schedule==='*/5 * * * *'),true);
+  assert.match(routes,/cronRouter\.get\('\/sprintpedia-balance-sync',cron\.requireCronSecret,asyncHandler\(cron\.sprintpediaBalanceSync\)\)/);
+  assert.match(cron,/syncSprintpediaSupplierBalance/);
+  assert.match(server,/sprintpediaBalanceSyncTimer=setInterval\(\(\)=>\{void runSprintpediaBalanceSync\(\);\},5\*60_000\)/);
+  return syncSprintpediaSupplierBalance({now,provider:{getProfile:async()=>assert.fail('must respect sync interval')},repository:{
+    getSupplierBalanceSyncState:async()=>({reconciliation_status:'READY',last_reconciled_at:new Date(now-1000).toISOString(),active_reservations:0,pending_manual_topups:0}),
+    recordAutomaticSupplierBalanceSnapshot:async()=>assert.fail('must not write when sync is not due')
+  }}).then(result=>assert.deepEqual(result,{synced:false,state:'not_due'}));
+});
+
 test('internal available capital subtracts active reservations without claiming provider-side locking',()=>{
   assert.equal(availableSupplierCapital({observedBalance:100000,activeReservations:[80000,5000]}),15000);
   assert.equal(availableSupplierCapital({observedBalance:10,activeReservations:[11]}),0);
@@ -54,7 +112,8 @@ test('internal available capital subtracts active reservations without claiming 
 
 test('canonical Sprintpedia order repository exposes the persistent financial reservation and lease boundary',()=>{
   for(const method of ['acquireSupplierProcessorLock','releaseSupplierProcessorLock','reserveSupplierCapital',
-    'supplierReservationsCoveredByBalance','reconcileSupplierDebit','recordSupplierBalanceReconciliation']){
+    'supplierReservationsCoveredByBalance','reconcileSupplierDebit','recordSupplierBalanceReconciliation',
+    'getSupplierBalanceSyncState','recordAutomaticSupplierBalanceSnapshot']){
     assert.equal(typeof canonicalOrderRepository[method],'function',`${method} must be wired into cron/fulfillment repository`);
   }
 });
@@ -87,6 +146,18 @@ test('pending supplier orders are FIFO with a stable order ID tie-breaker',()=>{
     {order_id:'c',payment_verified_at:'2026-11-29T00:00:01Z'}
   ]);
   assert.deepEqual(orders.map(row=>row.order_id),['a','b','c']);
+});
+
+test('wallet timeout refunds only definite pre-submission outcomes and recovers ambiguous submissions first',()=>{
+  const repository=fs.readFileSync('src/repositories/sprintpedia-orders.repository.js','utf8');
+  const cron=fs.readFileSync('src/controllers/cron.controller.js','utf8');
+  const server=fs.readFileSync('server.js','utf8');
+  const refund=repository.split('async function refundUnconfirmedWalletOrders')[1].split('async function refundExpiredPendingBalance')[0];
+  assert.match(refund,/submission_state in \('not_submitted','pending_balance','rejected'\)/);
+  assert.doesNotMatch(refund,/submission_state in \([^)]*'submitting'/);
+  assert.doesNotMatch(refund,/submission_state in \([^)]*'unknown'/);
+  assert.match(cron,/recoverStaleSupplierSubmissions\(\{repository,limit:25\}\)[\s\S]*?refundUnconfirmedWalletOrders/);
+  assert.match(server,/recoverStaleSupplierSubmissions\(\{repository,limit:25\}\)[\s\S]*?refundUnconfirmedWalletOrders/);
 });
 
 test('profit stays pending until both transaction settlement and supplier debit are evidenced',()=>{

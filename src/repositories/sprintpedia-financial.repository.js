@@ -84,7 +84,7 @@ async function confirmManualTopUp({id,reportedAmount,balanceAfter,providerRefere
 }
 
 async function listOwnerFinancialData(){
-  const [capital,pendingOrders,profit]=await Promise.all([
+  const [capital,pendingOrders,profit,capitalState]=await Promise.all([
     query(`select * from sprintpedia_supplier_capital_events order by created_at desc limit 50`),
     query(`select s.order_id,o.order_number,o.status order_status,s.payment_verified_at,s.supplier_cost_snapshot,s.margin_snapshot,s.submission_state,s.supplier_order_id,s.supplier_status,
        p.reference payment_reference,p.amount payment_amount,
@@ -96,10 +96,11 @@ async function listOwnerFinancialData(){
       from sprintpedia_orders s join orders o on o.id=s.order_id
       left join lateral(select reference,amount,raw_reference from payments where order_id=o.id and status='PAID' order by paid_at desc nulls last limit 1) p on true
       left join sprintpedia_supplier_reservations r on r.order_id=s.order_id
-      where o.status in ('PAID','PROCESSING','COMPLETED','REFUNDED') order by s.payment_verified_at desc nulls last limit 50`),
-    query('select * from sprintpedia_profit_ledger order by updated_at desc limit 50')
+      where o.status in ('PAID','PROCESSING','PARTIAL','COMPLETED','REFUNDED') order by s.payment_verified_at desc nulls last limit 50`),
+    query('select * from sprintpedia_profit_ledger order by updated_at desc limit 50'),
+    query('select reconciliation_status,last_reconciled_balance,last_reconciled_at from sprintpedia_supplier_capital_state where id=1')
   ]);
-  return {capitalEvents:capital.rows,pendingOrders:pendingOrders.rows,profitLedger:profit.rows};
+  return {capitalEvents:capital.rows,pendingOrders:pendingOrders.rows,profitLedger:profit.rows,capitalState:capitalState.rows[0]||null};
 }
 
 async function recordOwnerProfitReconciliation({orderId,actorUserId,verifiedMerchantCredit,settlementEvidenceReference,
@@ -439,6 +440,71 @@ async function recordSupplierBalanceReconciliation({actorUserId,observedBalance,
   });
 }
 
+async function getSupplierBalanceSyncState(){
+  return (await query(
+    `select state.reconciliation_status,state.last_reconciled_balance,state.last_reconciled_at,
+       (select count(*)::int from sprintpedia_supplier_reservations
+        where reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED')) active_reservations,
+       (select count(*)::int from sprintpedia_supplier_capital_events
+        where event_type='MANUAL_TOPUP_PENDING' and verification_status='PENDING_RECONCILIATION') pending_manual_topups
+     from sprintpedia_supplier_capital_state state where state.id=1`
+  )).rows[0]||null;
+}
+
+async function recordAutomaticSupplierBalanceSnapshot({observedBalance,exactBalance}={}){
+  if(!Number.isSafeInteger(observedBalance)||observedBalance<0||
+    !Number.isFinite(Number(exactBalance))||Number(exactBalance)<observedBalance||Number(exactBalance)>=observedBalance+1){
+    throw failure('SPRINTPEDIA_BALANCE_SNAPSHOT_INVALID','Snapshot saldo otomatis Sprintpedia tidak valid.',400);
+  }
+  return withTransaction(async client=>{
+    await client.query("select pg_advisory_xact_lock(hashtext('jyyrstore:sprintpedia:capital_reservation'))");
+    const state=(await client.query('select * from sprintpedia_supplier_capital_state where id=1 for update')).rows[0];
+    if(!state)throw failure('SPRINTPEDIA_CAPITAL_STATE_MISSING','State modal supplier Sprintpedia tidak ditemukan.',503);
+    const activeReservations=Number((await client.query(
+      `select count(*)::int count from sprintpedia_supplier_reservations
+       where reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED')`
+    )).rows[0].count);
+    if(activeReservations){
+      await client.query(
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+         latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalance]
+      );
+      return {synced:false,state:'active_reservations',activeReservations};
+    }
+    const pendingTopUps=Number((await client.query(
+      `select count(*)::int count from sprintpedia_supplier_capital_events
+       where event_type='MANUAL_TOPUP_PENDING' and verification_status='PENDING_RECONCILIATION'`
+    )).rows[0].count);
+    if(pendingTopUps)return {synced:false,state:'pending_manual_topup',pendingTopUps};
+
+    const previousBalance=state.last_reconciled_balance===null?null:Number(state.last_reconciled_balance);
+    if(state.reconciliation_status==='READY'&&previousBalance===observedBalance){
+      await client.query(
+        'update sprintpedia_supplier_capital_state set last_reconciled_at=now(),updated_at=now() where id=1'
+      );
+      return {synced:false,state:'unchanged',balance:observedBalance};
+    }
+    const baseline=(await client.query(
+      `select id from sprintpedia_supplier_capital_events where verification_status='CONFIRMED'
+       order by confirmed_at desc,created_at desc limit 1`
+    )).rows[0];
+    if(!baseline)return {synced:false,state:'baseline_missing'};
+
+    const delta=previousBalance===null?0:observedBalance-previousBalance;
+    await client.query(
+      `update sprintpedia_supplier_capital_state set reconciliation_status='READY',last_reconciled_balance=$1,
+       latest_unconfirmed_balance=null,last_reconciled_at=now(),updated_at=now() where id=1`,[observedBalance]
+    );
+    await client.query(
+      `insert into sprintpedia_financial_audit_events(capital_event_id,event_type,metadata)
+       values($1,'SPRINTPEDIA_BALANCE_AUTO_SYNCED',$2::jsonb)`,
+      [baseline.id,JSON.stringify({source:'sprintpedia_profile_cron',previousBalance,observedBalance,
+        providerBalance:Number(exactBalance),wholeUnitsFloor:true,observedChange:delta})]
+    );
+    return {synced:true,state:'ready',previousBalance,balance:observedBalance,observedChange:delta};
+  });
+}
+
 async function listPendingPaidBalanceOrders({limit=25}={}){
   const cap=Math.min(100,Math.max(1,Number(limit)||25));
   return (await query(
@@ -451,4 +517,4 @@ async function listPendingPaidBalanceOrders({limit=25}={}){
 module.exports={prepareManualTopUp,findManualTopUp,confirmManualTopUp,listOwnerFinancialData,recordOwnerProfitReconciliation,
   acquireSupplierProcessorLock,releaseSupplierProcessorLock,reserveSupplierCapital,supplierReservationsCoveredByBalance,
   reconcileSupplierReservation,reconcileSupplierDebit,attachVerifiedUnknownSupplierOrder,
-  recordSupplierBalanceReconciliation,listPendingPaidBalanceOrders};
+  recordSupplierBalanceReconciliation,getSupplierBalanceSyncState,recordAutomaticSupplierBalanceSnapshot,listPendingPaidBalanceOrders};

@@ -1,6 +1,7 @@
 <header class="site-header">
   <button class="icon-button mobile-only" type="button" data-drawer-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Buka menu"><%- icon('menu') %></button>
-  <a class="brand" href="/"><span class="brand-mark"><%- icon('shop-twotone') %></span><span>Jyyr Store</span></a>
+  <% const showWalletBrand=['pages/product-detail','pages/dwigital-product-detail','pages/sprintpedia-product-detail'].includes(view)&&currentUser&&headerWalletBalance!==null&&headerWalletBalance!==undefined; %>
+  <a class="brand<%= showWalletBrand?' header-wallet-brand':'' %>" href="<%= showWalletBrand?'/deposit':'/' %>" <%= showWalletBrand?'aria-label="Saldo Wallet '+formatIDR(headerWalletBalance)+'"':'' %>><span class="brand-mark"><%- icon(showWalletBrand?'wallet-balance':'shop-twotone') %></span><span><%= showWalletBrand?formatIDR(headerWalletBalance):'Jyyr Store' %></span></a>
   <form class="header-search" action="/search" method="get">
     <%- icon('search') %><input name="q" value="<%= req.query.q || '' %>" aria-label="Cari produk" placeholder="Cari produk, layanan, atau kategori">
   </form>

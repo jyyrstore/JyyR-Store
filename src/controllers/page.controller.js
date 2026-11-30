@@ -158,6 +158,7 @@ async function store(req,res,next){
 async function sprintpediaProductDetail(req,res,next){
   try{
     const {SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice}=require('../services/sprintpedia/order.service');
+    const {BUATQRIS_MINIMUM_AMOUNT}=require('../config/payment');
     const {
       sortSprintpediaDisplayGroups,
       sortSprintpediaServicesByPrice,
@@ -182,6 +183,9 @@ async function sprintpediaProductDetail(req,res,next){
     const readiness=getSprintpediaCheckoutReadiness(env);
     const checkoutPrerequisites=readiness.checkout.ready;
     const buatQrisAvailable=readiness.buatQrisCheckout.ready;
+    const walletState=req.user?.id?await wallet.get(req.user.id):null;
+    const walletBalance=walletState?.balance===undefined||walletState?.balance===null
+      ?null:Number(walletState.balance);
     const rows=await repository.listVisibleCatalog({orderabilityEnabled,preserveProviderOrder:true});
     const platformRows=rows.filter(row=>row.platform_key===platform.category_key);
     const grouped=new Map();
@@ -214,14 +218,21 @@ async function sprintpediaProductDetail(req,res,next){
     res.render('app',base(req,{
       title:`SSM Panel ${platform.name}`,
       view:'pages/sprintpedia-product-detail',
+      headerWalletBalance:walletBalance,
       sprintpediaMarkupPercent:SPRINTPEDIA_MARKUP_PERCENT,
       sprintpediaServiceLabel:formatSprintpediaServiceLabel,
       sprintpediaPlatform:{
         ...platform,
+        platforms:platformCategories.filter(item=>
+          item.is_platform&&item.is_active&&item.category_key!=='sprintpedia-unmapped'
+        ),
         groups,
         selected_group_key:selectedGroupKey,
         checkout_prerequisites:checkoutPrerequisites,
         buatqris_available:buatQrisAvailable,
+        buatqris_minimum_amount:BUATQRIS_MINIMUM_AMOUNT,
+        wallet_balance:Number.isSafeInteger(walletBalance)&&walletBalance>=0?walletBalance:null,
+        wallet_ready:Boolean(req.user?.id&&checkoutPrerequisites&&Number.isSafeInteger(walletBalance)&&walletBalance>=0),
         checkout_readiness:readiness
       }
     }));
@@ -348,12 +359,14 @@ async function dwigitalProductDetail(req,res,next){
         Number(b.view_count)-Number(a.view_count)
       )
       .slice(0,4);
+    const headerWallet=req.user?.id?await wallet.get(req.user.id):null;
 
     return res.render(
       'app',
       base(req,{
         title:`${providerProduct.display_name} | Jyyr Store`,
         view:'pages/dwigital-product-detail',
+        headerWalletBalance:headerWallet?.balance??null,
         providerProduct,
         relatedProducts,
         bestSellerProducts,
@@ -421,6 +434,7 @@ async function productDetail(req,res,next){
       recipientContact=userCart.recipientContact||null;
       recipientCountries=countryOptions();
     }
+    const headerWallet=req.user?.id?await wallet.get(req.user.id):null;
 
     const mapThumbnail=items=>items
       .filter(item=>String(item.id)!==String(product.id))
@@ -453,6 +467,7 @@ async function productDetail(req,res,next){
       'app',
       base(req,{
         view:'pages/product-detail',
+        headerWalletBalance:headerWallet?.balance??null,
         product,
         recipientContact,
         recipientCountries,

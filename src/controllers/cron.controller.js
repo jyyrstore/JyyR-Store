@@ -35,6 +35,34 @@ function requireCronSecret(req, res, next) {
   return next();
 }
 
+async function sprintpediaWalletTimeouts(req,res){
+  const repository=require('../repositories/sprintpedia-orders.repository');
+  const staleRecovery=await require('../services/sprintpedia/order.service')
+    .recoverStaleSupplierSubmissions({repository,limit:25});
+  const refund=await repository.refundUnconfirmedWalletOrders({limit:100});
+  return res.json({success:true,sprintpediaStaleRecovery:staleRecovery,
+    sprintpediaWalletTimeoutRefund:refund,requestId:req.id});
+}
+
+async function sprintpediaBalanceSync(req,res){
+  const env=loadEnv();
+  const provider=require('../services/sprintpedia/sprintpedia.service').createSprintpediaClient({
+    secretKey:env.SPRINTPEDIA_SECRET_KEY,
+    apiKey:env.SPRINTPEDIA_API_KEY,
+    contentType:env.SPRINTPEDIA_REQUEST_CONTENT_TYPE,
+    orderRequestVerified:env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED,
+    orderChargeVerified:env.SPRINTPEDIA_ORDER_CHARGE_VERIFIED,
+    orderSubmissionEnabled:env.SPRINTPEDIA_ORDER_SUBMISSION_ENABLED
+  });
+  const result=await require('../services/sprintpedia/financial-reconciliation.service')
+    .syncSprintpediaSupplierBalance({
+      provider,
+      repository:require('../repositories/sprintpedia-financial.repository')
+    });
+  if(result.synced)log('info','sprintpedia_balance_auto_synced',{observedChange:result.observedChange});
+  return res.json({success:true,sprintpediaBalanceSync:result,requestId:req.id});
+}
+
 
 const PRODUCT_UPLOAD_GRACE_MS=6*60*60*1000;
 const PRODUCT_FOLDER_PAGE_SIZE=1000;
@@ -440,7 +468,19 @@ async function expire(req, res) {
     sprintpediaCatalog={status:'failed'};
   }
 
-  let sprintpediaOrders={scanned:0,updated:0,unknown:0,errors:0,staleRecovery:{scanned:0,ambiguous:0,requeuedBeforeSubmission:0},submission:{scanned:0,submitted:0,deferred:0}};
+  let sprintpediaOrders={scanned:0,updated:0,unknown:0,errors:0,
+    walletTimeoutRefund:{scanned:0,refunded:0,skipped:0},
+    staleRecovery:{scanned:0,ambiguous:0,requeuedBeforeSubmission:0},
+    submission:{scanned:0,submitted:0,deferred:0}};
+  try{
+    sprintpediaOrders.walletTimeoutRefund=await require('../repositories/sprintpedia-orders.repository')
+      .refundUnconfirmedWalletOrders({limit:100});
+  }catch(error){
+    sprintpediaOrders.errors++;
+    log('warn','sprintpedia_wallet_timeout_refund_failed',{
+      code:String(error?.code||'SPRINTPEDIA_WALLET_TIMEOUT_REFUND_FAILED').slice(0,96)
+    });
+  }
   try{
     const env=loadEnv();
     if(env.SPRINTPEDIA_SECRET_KEY&&env.SPRINTPEDIA_API_KEY&&env.SPRINTPEDIA_REQUEST_CONTENT_TYPE){
@@ -496,4 +536,4 @@ async function expire(req, res) {
   });
 }
 
-module.exports = { requireCronSecret, expire };
+module.exports = { requireCronSecret, expire, sprintpediaWalletTimeouts, sprintpediaBalanceSync };
