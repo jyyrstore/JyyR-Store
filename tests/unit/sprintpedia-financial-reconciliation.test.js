@@ -88,13 +88,17 @@ test('automatic profile sync quietly skips while another supplier worker owns th
   assert.equal(profileReads,0);
 });
 
-test('automatic profile sync is throttled and wired to a protected five-minute cron',()=>{
+test('automatic profile sync is throttled and wired to a protected GitHub Actions cron',()=>{
   const now=Date.now();
   const cron=fs.readFileSync('src/controllers/cron.controller.js','utf8');
   const routes=fs.readFileSync('src/routes/index.js','utf8');
   const server=fs.readFileSync('server.js','utf8');
   const config=JSON.parse(fs.readFileSync('vercel.json','utf8'));
-  assert.equal(config.crons.some(job=>job.path==='/api/cron/sprintpedia-balance-sync'&&job.schedule==='*/5 * * * *'),true);
+  const workflow=fs.readFileSync('.github/workflows/cron.yml','utf8');
+  assert.equal(config.crons,undefined);
+  assert.match(workflow,/cron:\s*'3-59\/5 \* \* \* \*'/);
+  assert.match(workflow,/secrets\.CRON_SECRET/);
+  assert.match(workflow,/\/api\/cron\/sprintpedia-balance-sync/);
   assert.match(routes,/cronRouter\.get\('\/sprintpedia-balance-sync',cron\.requireCronSecret,asyncHandler\(cron\.sprintpediaBalanceSync\)\)/);
   assert.match(cron,/syncSprintpediaSupplierBalance/);
   assert.match(server,/sprintpediaBalanceSyncTimer=setInterval\(\(\)=>\{void runSprintpediaBalanceSync\(\);\},5\*60_000\)/);

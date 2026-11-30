@@ -11,7 +11,7 @@ permissions:
 jobs:
   expire:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
 
     steps:
       - name: Run payment and deposit expiration
@@ -33,6 +33,46 @@ jobs:
             -H "Accept: application/json" \
             --output cron-output.json \
             "${APP_URL%/}/api/cron/expire"
+
+      - name: Run Sprintpedia wallet timeouts
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          set -euo pipefail
+
+          : "${CRON_SECRET:?CRON_SECRET secret is required}"
+          : "${APP_URL:?APP_URL secret is required}"
+
+          curl --fail --silent --show-error \
+            --max-time 30 \
+            --retry 2 \
+            --retry-all-errors \
+            --retry-delay 2 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Accept: application/json" \
+            --output /dev/null \
+            "${APP_URL%/}/api/cron/sprintpedia-wallet-timeouts"
+
+      - name: Run Sprintpedia balance sync
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          set -euo pipefail
+
+          : "${CRON_SECRET:?CRON_SECRET secret is required}"
+          : "${APP_URL:?APP_URL secret is required}"
+
+          curl --fail --silent --show-error \
+            --max-time 30 \
+            --retry 2 \
+            --retry-all-errors \
+            --retry-delay 2 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Accept: application/json" \
+            --output /dev/null \
+            "${APP_URL%/}/api/cron/sprintpedia-balance-sync"
 
       - name: Validate cron JSON
         run: |

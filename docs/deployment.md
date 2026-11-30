@@ -22,6 +22,12 @@ deploy the application. Production deployment is handled by the configured
 Vercel Git integration. Passing CI or a Vercel deployment status does not by
 itself verify full checkout, webhook, email, Storage, or browser flows.
 
+Scheduled application jobs run through `.github/workflows/cron.yml` every five
+minutes. Configure the GitHub Actions secrets `APP_URL` and `CRON_SECRET` for
+the production deployment. `vercel.json` intentionally declares no Vercel Cron
+Jobs because the wallet timeout and balance sync schedules are more frequent
+than the Hobby plan allows.
+
 ## Payment callback routes
 
 Configure the callback matching the selected provider adapter:
