@@ -132,6 +132,29 @@ test('internal available capital subtracts active reservations without claiming 
   assert.equal(availableSupplierCapital({observedBalance:null,activeReservations:[]}),null);
 });
 
+test('live profile balance and active reservations gate fulfillment independently from reconciliation status',()=>{
+  const repository=fs.readFileSync('src/repositories/sprintpedia-financial.repository.js','utf8');
+  const reserve=repository.split('async function reserveSupplierCapital')[1].split('async function supplierReservationsCoveredByBalance')[0];
+  const covered=repository.split('async function supplierReservationsCoveredByBalance')[1].split('async function reconcileSupplierReservation')[0];
+  assert.doesNotMatch(reserve,/reconciliation_status\s*!==\s*'READY'/);
+  assert.doesNotMatch(covered,/reconciliation_status\s*!==\s*'READY'/);
+  assert.match(reserve,/pg_advisory_xact_lock/);
+  assert.match(reserve,/reservation_status in \('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED'\)/);
+  assert.match(covered,/return observedBalance>=reservations/);
+});
+
+test('live balance migration removes only the identified unsupported Rp1,000 top-up draft and its preparation audit',()=>{
+  const migration=fs.readFileSync('database/migrations/068_sprintpedia_live_balance_fulfillment.sql','utf8');
+  assert.match(migration,/event_type='MANUAL_TOPUP_PENDING'/);
+  assert.match(migration,/verification_status='PENDING_RECONCILIATION'/);
+  assert.match(migration,/expected_amount=1000/);
+  assert.match(migration,/balance_before=5794/);
+  assert.match(migration,/provider_reference IS NULL/);
+  assert.match(migration,/evidence_reference IS NULL/);
+  assert.match(migration,/event_type='SPRINTPEDIA_MANUAL_TOPUP_PREPARED'/);
+  assert.match(migration,/2026-12-01 03:57:27\.62\+00/);
+});
+
 test('canonical Sprintpedia order repository exposes the persistent financial reservation and lease boundary',()=>{
   for(const method of ['acquireSupplierProcessorLock','releaseSupplierProcessorLock','reserveSupplierCapital',
     'supplierReservationsCoveredByBalance','reconcileSupplierDebit']){

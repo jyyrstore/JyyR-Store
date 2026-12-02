@@ -223,13 +223,7 @@ async function reserveSupplierCapital({orderId,requiredAmount,observedBalance}={
   return withTransaction(async client=>{
     await client.query("select pg_advisory_xact_lock(hashtext('jyyrstore:sprintpedia:capital_reservation'))");
     const state=(await client.query('select * from sprintpedia_supplier_capital_state where id=1 for update')).rows[0];
-    if(!state||state.reconciliation_status!=='READY'||Number(state.last_reconciled_balance)!==observedBalance){
-      if(state&&state.reconciliation_status==='READY')await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,
-         latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalance]
-      );
-      return {reserved:false,available:0,reconciliationRequired:true};
-    }
+    if(!state)return {reserved:false,available:0,reconciliationRequired:true};
     const order=(await client.query('select supplier_cost_snapshot,submission_state,supplier_order_id from sprintpedia_orders where order_id=$1 for update',[orderId])).rows[0];
     if(!order||Number(order.supplier_cost_snapshot)!==requiredAmount)throw failure('SPRINTPEDIA_RESERVATION_ORDER_INVALID','Snapshot biaya supplier tidak cocok.');
     const existing=(await client.query('select * from sprintpedia_supplier_reservations where order_id=$1 for update',[orderId])).rows[0];
@@ -272,20 +266,12 @@ async function supplierReservationsCoveredByBalance({observedBalance}={}){
   if(!Number.isSafeInteger(observedBalance)||observedBalance<0)return false;
   return withTransaction(async client=>{
     await client.query("select pg_advisory_xact_lock(hashtext('jyyrstore:sprintpedia:capital_reservation'))");
-    const state=(await client.query('select * from sprintpedia_supplier_capital_state where id=1 for update')).rows[0];
     const result=await client.query(
       `select coalesce(sum(required_amount),0)::bigint amount from sprintpedia_supplier_reservations
        where reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED')`
     );
     const reservations=Number(result.rows[0].amount);
-    if(!state||state.reconciliation_status!=='READY'||Number(state.last_reconciled_balance)!==observedBalance||
-      observedBalance<reservations){
-      if(state&&state.reconciliation_status==='READY')await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalance]
-      );
-      return false;
-    }
-    return true;
+    return observedBalance>=reservations;
   });
 }
 
