@@ -11,8 +11,11 @@ function safeEqual(a, b) {
 }
 
 function requireCronSecret(req, res, next) {
-  const secret = String(loadEnv().CRON_SECRET || '');
-  if (!secret) {
+  const env=loadEnv();
+  const secrets=[env.CRON_SECRET,env.DB_CRON_SECRET]
+    .map(value=>String(value||''))
+    .filter(Boolean);
+  if (!secrets.length) {
     return res.status(503).json({
       success: false,
       error: { code: 'CRON_SECRET_NOT_CONFIGURED', message: 'Cron endpoint is not configured.' }
@@ -25,7 +28,7 @@ function requireCronSecret(req, res, next) {
     : '';
   const supplied = bearer || String(req.get('x-cron-secret') || '');
 
-  if (!safeEqual(supplied, secret)) {
+  if (!secrets.some(secret=>safeEqual(supplied,secret))) {
     return res.status(401).json({
       success: false,
       error: { code: 'CRON_UNAUTHORIZED', message: 'Cron authorization is invalid.' }

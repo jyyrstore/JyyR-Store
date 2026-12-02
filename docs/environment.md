@@ -2,6 +2,10 @@
 
 Documents runtime configuration principles. Environment names are declared in `.env.example`; the actual `.env` is intentionally empty. Secrets must be injected through secure environment configuration.
 
+## Scheduled jobs
+
+Supabase `pg_cron` invokes the protected production cron routes every five minutes through `pg_net`. The `DB_CRON_SECRET` production environment variable must match the `jyyr_cron_secret` stored in Supabase Vault. GitHub Actions retains `workflow_dispatch` for controlled manual runs and no longer owns the recurring schedule.
+
 ## Sprintpedia API v1
 
 `SPRINTPEDIA_SECRET_KEY` and `SPRINTPEDIA_API_KEY` are server-only. Read-only checks against `/api/profile` and `/api/services` verified `application/x-www-form-urlencoded`; the JSON attempt returned an empty response body. Set `SPRINTPEDIA_REQUEST_CONTENT_TYPE=application/x-www-form-urlencoded`. A catalog sync retrieved 1,298 active services. `SPRINTPEDIA_SYNC_INTERVAL_MINUTES` controls catalog refresh and is bounded by the sync job. The scheduled job refreshes the catalog when due; quote and checkout requests also attempt that same lease-protected sync when the stored catalog is stale, then recheck freshness before using prices.

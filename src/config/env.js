@@ -100,6 +100,7 @@ function loadEnv() {
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN || '',
     ENABLE_CRON: bool(process.env.ENABLE_CRON, false),
     CRON_SECRET: process.env.CRON_SECRET || '',
+    DB_CRON_SECRET: process.env.DB_CRON_SECRET || '',
     ALLOW_INCOMPLETE_DEV_CONFIG: bool(process.env.ALLOW_INCOMPLETE_DEV_CONFIG, true),
     LOG_LEVEL: process.env.LOG_LEVEL || 'info',
     WHATSAPP_ORDER: process.env.WHATSAPP_ORDER || '',

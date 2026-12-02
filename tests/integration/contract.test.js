@@ -3658,21 +3658,26 @@ test('owner content UI has single active submit state',()=>{
 });
 
 
-test('scheduled expiry route is protected and configured for GitHub Actions Cron',()=>{
+test('scheduled expiry routes are protected and configured for Supabase Cron',()=>{
   const server=fs.readFileSync(path.join(root,'server.js'),'utf8');
   const routes=fs.readFileSync(path.join(root,'src/routes/index.js'),'utf8');
   const cron=fs.readFileSync(path.join(root,'src/controllers/cron.controller.js'),'utf8');
   const workflow=fs.readFileSync(path.join(root,'.github/workflows/cron.yml'),'utf8');
+  const migration=fs.readFileSync(path.join(root,'database/migrations/067_sprintpedia_cron_scheduler.sql'),'utf8');
 
   assert.match(server,/app\.use\('\/api\/cron',\s*cronRouter\)/);
   assert.match(routes,/cronRouter\.get\('\/expire',cron\.requireCronSecret/);
   assert.match(routes,/cronRouter\.get\('\/payment-expiration',cron\.requireCronSecret/);
-  assert.match(cron,/CRON_SECRET/);
-  assert.match(workflow,/cron:\s*'3-59\/5 \* \* \* \*'/);
+  assert.match(cron,/DB_CRON_SECRET/);
+  assert.doesNotMatch(workflow,/^\s+schedule:/m);
   assert.match(workflow,/secrets\.CRON_SECRET/);
   assert.match(workflow,/APP_URL:\s*\$\{\{\s*secrets\.APP_URL\s*\}\}/);
 assert.match(workflow,/\$\{APP_URL%\/\}\/api\/cron\/expire/);
 assert.match(workflow,/\$\{APP_URL%\/\}\/api\/cron\/payment-expiration/);
+  assert.match(migration,/CREATE EXTENSION IF NOT EXISTS pg_cron/);
+  assert.match(migration,/CREATE EXTENSION IF NOT EXISTS pg_net/);
+  assert.match(migration,/jyyr_cron_secret/);
+  assert.match(migration,/jyyr-sprintpedia-balance-wait/);
 });
 
 // BEGIN JYYR_BUATQRIS_ISOLATED_ROUTE_TEST

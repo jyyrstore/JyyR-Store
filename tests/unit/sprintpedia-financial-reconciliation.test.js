@@ -99,17 +99,21 @@ test('automatic profile sync does not depend on an active supplier processor lea
   assert.equal(released,1);
 });
 
-test('automatic profile sync is throttled and wired to a protected GitHub Actions cron',()=>{
+test('automatic profile sync is throttled and wired to protected Supabase Cron',()=>{
   const now=Date.now();
   const cron=fs.readFileSync('src/controllers/cron.controller.js','utf8');
   const routes=fs.readFileSync('src/routes/index.js','utf8');
   const server=fs.readFileSync('server.js','utf8');
   const config=JSON.parse(fs.readFileSync('vercel.json','utf8'));
   const workflow=fs.readFileSync('.github/workflows/cron.yml','utf8');
+  const migration=fs.readFileSync('database/migrations/067_sprintpedia_cron_scheduler.sql','utf8');
   assert.equal(config.crons,undefined);
-  assert.match(workflow,/cron:\s*'3-59\/5 \* \* \* \*'/);
+  assert.doesNotMatch(workflow,/^\s+schedule:/m);
+  assert.match(workflow,/workflow_dispatch/);
   assert.match(workflow,/secrets\.CRON_SECRET/);
   assert.match(workflow,/\/api\/cron\/sprintpedia-balance-sync/);
+  assert.match(migration,/jyyr-sprintpedia-balance-sync/);
+  assert.match(migration,/timeout_milliseconds := 60000/);
   assert.match(routes,/cronRouter\.get\('\/sprintpedia-balance-sync',cron\.requireCronSecret,asyncHandler\(cron\.sprintpediaBalanceSync\)\)/);
   assert.match(cron,/syncSprintpediaSupplierBalance/);
   assert.doesNotMatch(cron,/pendingBalance:\(\)=>orderService\.reconcilePaidPendingBalanceOrders/);
