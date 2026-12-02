@@ -26,10 +26,12 @@ const paymentServiceFee = isBuatQris
 <div class="panel payment-details-panel">
   <h2><%= heading %></h2>
   <span class="payment-title-divider" aria-hidden="true"></span>
-  <div class="summary-row">
-    <span>Penyedia pembayaran</span>
-    <b>JYYR-STORE</b>
-  </div>
+  <% if(typeof hidePaymentProvider==='undefined'||!hidePaymentProvider){ %>
+    <div class="summary-row">
+      <span>Penyedia pembayaran</span>
+      <b>JYYR-STORE</b>
+    </div>
+  <% } %>
   <% if(typeof hideProductAmount==='undefined'||!hideProductAmount){ %>
     <div class="summary-row">
       <span>Nominal Produk</span>
@@ -50,10 +52,12 @@ const paymentServiceFee = isBuatQris
     <span>Fee Layanan</span>
     <b><%= formatIDR(paymentServiceFee) %></b>
   </div>
-  <div class="summary-row">
-    <span>Mode pembayaran</span>
-    <b><%= isBalancePayment ? 'Saldo' : paymentMode === 'SANDBOX' ? 'Sandbox (simulasi)' : 'Live' %></b>
-  </div>
+  <% if(typeof hidePaymentMode==='undefined'||!hidePaymentMode){ %>
+    <div class="summary-row">
+      <span>Mode pembayaran</span>
+      <b><%= isBalancePayment ? 'Saldo' : paymentMode === 'SANDBOX' ? 'Sandbox (simulasi)' : 'Live' %></b>
+    </div>
+  <% } %>
   <% if (paymentMode === 'SANDBOX' && sandboxResult) { %>
     <div class="summary-row">
       <span>Hasil webhook Sandbox</span>

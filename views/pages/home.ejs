@@ -49,7 +49,57 @@
       <span><%= c.name %></span>
     </button>
     <% }) %>
+    <% if((sprintpediaCatalog||[]).length){ %>
+    <button
+      class="home-category-filter"
+      type="button"
+      data-home-category-filter="sprintpedia"
+      aria-pressed="false"
+    >
+      <%- icon('ssm-panel','icon category-inline-icon') %>
+      <span>SSM PANEL</span>
+    </button>
+    <% } %>
   </nav>
+
+  <% if((sprintpediaCatalog||[]).length){ %>
+    <section class="store-provider-catalog store-sprintpedia-catalog home-category-group<%= currentUser?' has-bottom-nav':'' %>" data-home-category-group="sprintpedia" aria-labelledby="home-sprintpedia-catalog-title">
+      <div class="page-header">
+        <div>
+          <h2 id="home-sprintpedia-catalog-title" class="page-title-with-icon">
+            <%- icon('ssm-panel','icon page-title-icon') %>
+            <span>SSM PANEL</span>
+          </h2>
+        </div>
+      </div>
+      <div class="section-header home-subcategory-header sprintpedia-platform-header" aria-label="Platform SSM Panel">
+        <div class="home-subcategory-heading">
+          <h2>
+            <span class="category-name-with-icon">
+              <%- icon('digital-servis','icon category-inline-icon') %>
+              <span>Platform</span>
+            </span>
+          </h2>
+          <span class="home-subcategory-count" aria-label="<%= sprintpediaCatalog.length %> platform"><%= sprintpediaCatalog.length %></span>
+        </div>
+        <span class="home-subcategory-rule" aria-hidden="true"></span>
+      </div>
+      <nav class="store-sprintpedia-platform-grid" aria-label="Pilih platform SSM Panel">
+        <% sprintpediaCatalog.forEach(platform=>{ %>
+          <a class="product-card provider-product-card store-sprintpedia-platform-card" href="/store/ssm-panel-<%= encodeURIComponent(String(platform.category_key).replace(/^sprintpedia-platform-/,'')) %>" aria-label="Pilih layanan <%= platform.name %>">
+            <span class="product-thumb-wrap store-sprintpedia-platform-thumb" aria-hidden="true">
+              <span class="store-sprintpedia-platform-icon"><%- include('../partials/sprintpedia-platform-image',{platformKey:platform.category_key,fallbackIcon:platform.icon_key,imageClass:'product-thumb',imageDirectory:'square'}) %></span>
+            </span>
+            <span class="product-body">
+              <span class="product-action-row">
+                <span class="product-title"><%= platform.name %></span>
+              </span>
+            </span>
+          </a>
+        <% }) %>
+      </nav>
+    </section>
+  <% } %>
 
   <% let homepageProductIndex=0; %>
   <% subcategoryGroups.forEach(group=>{ %>

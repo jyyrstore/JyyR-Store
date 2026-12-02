@@ -1821,10 +1821,14 @@
   flex-wrap:nowrap;
   gap:clamp(7px,2vw,18px);
   width:100%;
-  margin:18px 0 16px;
+  margin:12px 0 10px;
   padding:0;
   list-style:none;
   white-space:nowrap;
+}
+
+.home-page .hero-actions{
+  margin-top:16px;
 }
 
 .home-trust-labels li{
@@ -2940,6 +2944,9 @@
 .store-sprintpedia-catalog{
   min-width:0;
   margin-top:36px;
+}
+.home-page > .store-sprintpedia-catalog{
+  margin-top:12px;
 }
 body[data-view="pages/store"] .page-shell,
 body[data-view="pages/sprintpedia-product-detail"] .page-shell{

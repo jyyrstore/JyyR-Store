@@ -190,6 +190,23 @@ test('store uses the owner display name and publishes mapped services without a 
   assert.doesNotMatch(repository,/retail_price\s*>=\s*source\.supplier_price/);
 });
 
+test('home shows SSM Panel platforms above local product filters using the Store platform links',()=>{
+  const controller=require('node:fs').readFileSync('src/controllers/page.controller.js','utf8');
+  const home=require('node:fs').readFileSync('views/pages/home.ejs','utf8');
+  const styles=require('node:fs').readFileSync('public/css/store.css','utf8');
+
+  assert.match(controller,/sprintpediaRepo\.listPlatformCategories\(\{includeInactive:false\}\)/);
+  assert.match(controller,/sprintpediaCatalog\s*\}\)\);/);
+  assert.match(home,/SSM PANEL/);
+  assert.match(home,/data-home-category-filter="sprintpedia"/);
+  assert.match(home,/data-home-category-group="sprintpedia"/);
+  assert.match(home,/sprintpediaCatalog\.forEach\(platform=>\{/);
+  assert.match(home,/href="\/store\/ssm-panel-/);
+  assert.match(home,/partials\/sprintpedia-platform-image/);
+  assert.ok(home.indexOf('home-category-filters')<home.indexOf('data-home-category-group="sprintpedia"'));
+  assert.match(styles,/\.home-page > \.store-sprintpedia-catalog\{\s*margin-top:12px;/);
+});
+
 test('Sprintpedia detail shows per-thousand rate and a quantity quote, not a fixed retail override',()=>{
   const detail=require('node:fs').readFileSync('views/pages/sprintpedia-product-detail.ejs','utf8');
   const store=require('node:fs').readFileSync('views/pages/store.ejs','utf8');

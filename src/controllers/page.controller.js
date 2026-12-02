@@ -49,9 +49,15 @@ function configurationPage(req,res) {
 async function home(req,res,next){
   if(!isConfigured()) return configurationPage(req,res);
   try {
-    const homeData=await products.homepageHighlights(6);
+    const sprintpediaRepo=require('../repositories/sprintpedia-catalog.repository');
+    const [homeData,sprintpediaCategories]=await Promise.all([
+      products.homepageHighlights(6),
+      sprintpediaRepo.listPlatformCategories({includeInactive:false})
+    ]);
     const cat=homeData.categories;
     const publicAssetBucket=loadEnv().PUBLIC_ASSET_BUCKET;
+    const sprintpediaCatalog=sprintpediaCategories
+      .filter(category=>category.is_platform&&category.category_key!=='sprintpedia-unmapped');
     const subcategoryGroups=homeData.groups.map(group=>({
       category:group.category,
       total:group.total,
@@ -62,7 +68,12 @@ async function home(req,res,next){
           : null
       }))
     }));
-    res.render('app', base(req,{view:'pages/home',categories:cat,subcategoryGroups}));
+    res.render('app', base(req,{
+      view:'pages/home',
+      categories:cat,
+      subcategoryGroups,
+      sprintpediaCatalog
+    }));
   } catch(e){ next(e); }
 }
 async function store(req,res,next){

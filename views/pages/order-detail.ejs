@@ -148,7 +148,9 @@
           heading:'Rincian Pembayaran',
           orderNumber:sprintpediaOrder.order_number,
           hideProductAmount:true,
-          paymentMethodLabel:String(order.payment_method||'').toUpperCase()==='BALANCE' ? 'Saldo Wallet JYYR' : 'BuatQris'
+          hidePaymentProvider:true,
+          hidePaymentMode:true,
+          paymentMethodLabel:String(order.payment_method||'').toUpperCase()==='BALANCE' ? 'Saldo Wallet JYYR' : 'Qris'
         }) %></div>
       <% } %>
     </div>
