@@ -75,6 +75,21 @@ async function sprintpediaBalanceSync(req,res){
   return res.json({success:true,sprintpediaBalanceSync:result,requestId:req.id});
 }
 
+async function paymentExpiration(req,res){
+  let paymentReconciliation={scanned:0,transitioned:0,stillPending:0,errors:0};
+  try{
+    paymentReconciliation=await require('../services/payment/payment.service')
+      .reconcilePendingBuatQris({limit:50});
+  }catch(error){
+    log('warn','payment_status_reconciliation_failed',{
+      code:String(error?.code||'PAYMENT_STATUS_RECONCILIATION_FAILED').slice(0,64)
+    });
+    paymentReconciliation.errors=1;
+  }
+  const result=await require('../jobs/payment-expiration.job').run({limit:100});
+  return res.json({success:true,paymentReconciliation,paymentExpiration:result,requestId:req.id});
+}
+
 
 const PRODUCT_UPLOAD_GRACE_MS=6*60*60*1000;
 const PRODUCT_FOLDER_PAGE_SIZE=1000;
@@ -371,7 +386,6 @@ async function cleanupProductUploadOrphans(){
 }
 
 async function expire(req, res) {
-  const paymentExpiration = require('../jobs/payment-expiration.job');
   const depositExpiration = require('../jobs/deposit-expiration.job');
 
   const paymentService = require('../services/payment/payment.service');
@@ -410,7 +424,7 @@ async function expire(req, res) {
   }
 
   const [payments, deposits] = await Promise.all([
-    paymentExpiration.run(),
+    Promise.resolve({delegatedTo:'/api/cron/payment-expiration'}),
     depositExpiration.run()
   ]);
 
@@ -537,4 +551,4 @@ async function expire(req, res) {
   });
 }
 
-module.exports = { requireCronSecret, expire, sprintpediaWalletTimeouts, sprintpediaBalanceSync };
+module.exports = { requireCronSecret, expire, paymentExpiration, sprintpediaWalletTimeouts, sprintpediaBalanceSync };

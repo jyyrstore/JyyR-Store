@@ -154,6 +154,33 @@ test('automatic provider polling has durable timestamp and independent lease mig
   assert.match(repository,/SPRINTPEDIA_BALANCE_SYNC_LEASE_LOST/);
 });
 
+test('a valid automatic provider profile establishes the current balance baseline without manual confirmation',()=>{
+  const repository=fs.readFileSync('src/repositories/sprintpedia-financial.repository.js','utf8');
+  const snapshot=repository.split('async function recordAutomaticSupplierBalanceSnapshot')[1].split('async function listPendingPaidBalanceOrders')[0];
+  assert.doesNotMatch(snapshot,/if\(!baseline\)/);
+  assert.match(snapshot,/set reconciliation_status='READY',last_reconciled_balance=\$1/);
+  assert.match(snapshot,/if\(baseline\)await client\.query/);
+});
+
+test('successful provider submissions automatically consume a unique observed profile balance debit',()=>{
+  const repository=fs.readFileSync('src/repositories/sprintpedia-orders.repository.js','utf8');
+  const submitted=repository.split('async function markSupplierSubmitted')[1].split('async function markSubmissionUnknown')[0];
+  assert.match(submitted,/observed_balance_before>\$3::bigint[\s\S]*?then 'CONSUMED'/);
+  assert.match(submitted,/verified_supplier_debit=case when/);
+  assert.match(submitted,/SPRINTPEDIA_SUPPLIER_DEBIT_AUTO_VERIFIED/);
+  assert.match(submitted,/else 'RECONCILIATION_REQUIRED' end/);
+});
+
+test('automatic balance sync reconciles a single legacy accepted order from matching profile snapshots',()=>{
+  const repository=fs.readFileSync('src/repositories/sprintpedia-financial.repository.js','utf8');
+  const snapshot=repository.split('async function recordAutomaticSupplierBalanceSnapshot')[1].split('async function listPendingPaidBalanceOrders')[0];
+  assert.match(snapshot,/s\.submission_state='submitted' and s\.supplier_order_id is not null/);
+  assert.match(snapshot,/s\.supplier_status in \('pending','processing','partial','completed'\)/);
+  assert.match(snapshot,/after!==observedBalance/);
+  assert.match(snapshot,/not exists\(select 1 from sprintpedia_supplier_reservations other/);
+  assert.match(snapshot,/SPRINTPEDIA_SUPPLIER_DEBIT_AUTO_VERIFIED/);
+});
+
 test('RECONCILIATION_REQUIRED transitions invalidate the READY balance snapshot before updating state',()=>{
   for(const path of ['src/repositories/sprintpedia-orders.repository.js','src/repositories/sprintpedia-financial.repository.js']){
     const source=fs.readFileSync(path,'utf8');

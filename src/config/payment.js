@@ -23,7 +23,7 @@ async function readJson(response){
  * timezone suffix (for example, "2026-10-16 15:39:51").
  * Normalize it here to ISO UTC. Preserve explicit Z/offset timestamps.
  * Invalid or unsupported values return null so the payment service can
- * apply a provider-specific fallback: 60 minutes for BuatQris, 30 otherwise.
+ * apply the same 30-minute local expiry for every payment provider.
  */
 function normalizeBuatQrisExpiry(value) {
   if (value == null) return null;
@@ -752,10 +752,8 @@ class BuatQrisProvider {
  * qris_method identifies the QRIS instrument, not the payment environment.
  * Only an explicit "test" marker conflicts with a stored Live payment.
  */
-function paymentExpiryFallbackMinutes(providerName) {
-  return String(providerName || 'generic-json').trim().toLowerCase() === 'buatqris'
-    ? 60
-    : 30;
+function paymentExpiryFallbackMinutes() {
+  return 30;
 }
 
 function qrisMethodConflictsWithTestMode(qrisMethod, storedIsTest) {

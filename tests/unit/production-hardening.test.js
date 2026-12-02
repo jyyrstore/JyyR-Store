@@ -721,7 +721,7 @@ test('gateway payment keeps a fallback expiry when provider omits expiry',()=>{
 
   assert.match(
     source,
-    /Date\.parse\(String\(result\.expiresAt\)\)/
+    /const providerDeadline=Date\.parse\(String\(result\.expiresAt\|\|''\)\)/
   );
 
   assert.match(
@@ -731,7 +731,7 @@ test('gateway payment keeps a fallback expiry when provider omits expiry',()=>{
 
   assert.match(
     source,
-    /Date\.now\(\)\+fallbackExpiryMinutes\*60\*1000/
+    /paymentCreatedAt\+fallbackExpiryMinutes\*60\*1000/
   );
 
   assert.match(
@@ -759,7 +759,7 @@ test('gateway payment creates a local payment placeholder before provider call',
   );
   assert.match(
     source,
-    /when lower\(\$3\)='buatqris'[\s\S]*?then now\(\)\+interval '60 minutes'/
+    /when lower\(\$3\)='buatqris'[\s\S]*?then now\(\)\+interval '30 minutes'/
   );
   assert.match(
     source,
@@ -791,8 +791,16 @@ test('gateway expiration recovers orders without payment rows',()=>{
   );
   assert.match(
     source,
-    /case when lower\(provider\)='buatqris' then created_at \+ interval '60 minutes' else created_at \+ interval '30 minutes' end/i
+    /least\(coalesce\(expires_at,created_at\+interval '30 minutes'\),created_at\+interval '30 minutes'\)<=clock_timestamp\(\)/i
   );
+});
+
+test('payment-expiration cron checks BuatQris status before expiring pending payments',()=>{
+  const job=read('src/jobs/payment-expiration.job.js');
+  const cron=read('src/controllers/cron.controller.js');
+  const endpoint=cron.split('async function paymentExpiration')[1].split('const PRODUCT_UPLOAD_GRACE_MS')[0];
+  assert.match(job,/least\(coalesce\(expires_at,created_at\+interval '30 minutes'\),created_at\+interval '30 minutes'\)<=clock_timestamp\(\)/);
+  assert.ok(endpoint.indexOf('reconcilePendingBuatQris')<endpoint.indexOf(".run({limit:100})"));
 });
 
 test('wallet cart clear receives transaction client',()=>{

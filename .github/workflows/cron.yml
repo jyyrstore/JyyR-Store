@@ -14,7 +14,27 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Run payment and deposit expiration
+      - name: Expire unpaid payments
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          set -euo pipefail
+
+          : "${CRON_SECRET:?CRON_SECRET secret is required}"
+          : "${APP_URL:?APP_URL secret is required}"
+
+          curl --fail --silent --show-error \
+            --max-time 30 \
+            --retry 2 \
+            --retry-all-errors \
+            --retry-delay 2 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Accept: application/json" \
+            --output /dev/null \
+            "${APP_URL%/}/api/cron/payment-expiration"
+
+      - name: Run payment status and deposit reconciliation
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APP_URL: ${{ secrets.APP_URL }}

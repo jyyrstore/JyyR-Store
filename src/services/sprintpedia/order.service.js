@@ -89,6 +89,22 @@ async function assertSupplierCatalogFresh(catalog=defaultCatalogRepository,{now=
   return state;
 }
 
+async function ensureSupplierCatalogFresh(catalog=defaultCatalogRepository,options={}){
+  try{return await assertSupplierCatalogFresh(catalog,options);}
+  catch(error){
+    if(!['SPRINTPEDIA_CATALOG_STALE','SPRINTPEDIA_CATALOG_UNVERIFIED'].includes(error?.code))throw error;
+    const refresh=options.refreshCatalog||(()=>require('../../jobs/sprintpedia-catalog-sync.job').runSprintpediaCatalogSync());
+    try{await refresh();}
+    catch(syncError){
+      require('../../config/logging').log('warn','sprintpedia_catalog_on_demand_sync_failed',{
+        code:String(syncError?.code||'SPRINTPEDIA_SYNC_FAILED').slice(0,64)
+      });
+      throw error;
+    }
+    return assertSupplierCatalogFresh(catalog,options);
+  }
+}
+
 function getSprintpediaPriceQuote(service,quantity){
   if(!service||service.is_active===false||service.source_active===false||service.variant_active===false||
     service.product_active===false||service.category_active===false||service.platform_active===false){
@@ -175,6 +191,7 @@ function createSprintpediaPurchaseService(dependencies={}){
   const payments=dependencies.payment||require('../payment/payment.service');
   const paymentRepository=dependencies.paymentRepository||require('../../repositories/payments.repository');
   const telegram=dependencies.telegram||require('../telegram/order-notification.service');
+  const refreshCatalog=dependencies.refreshCatalog;
   let provider=dependencies.provider||null;
   const encryptionKey=String(env.ENCRYPTION_KEY||'');
 
@@ -209,7 +226,7 @@ function createSprintpediaPurchaseService(dependencies={}){
       throw orderError('SPRINTPEDIA_CHECKOUT_INVALID','Data checkout Sprintpedia tidak valid.');
     }
     assertPurchaseEnabled(method);
-    await assertSupplierCatalogFresh(catalog,{intervalMinutes:env.SPRINTPEDIA_SYNC_INTERVAL_MINUTES});
+    await ensureSupplierCatalogFresh(catalog,{intervalMinutes:env.SPRINTPEDIA_SYNC_INTERVAL_MINUTES,refreshCatalog});
     const service=await catalog.findOrderableService(String(input.serviceId||''));
     if(!service||service.is_orderable!==true||service.source_active!==true||service.variant_active!==true||
       service.product_active!==true||service.category_active!==true||service.platform_active!==true){
@@ -564,4 +581,4 @@ async function getSupplierOrderForUser({orderId,userId,repository=defaultReposit
   };
 }
 
-module.exports={SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice,getSprintpediaPriceQuote,isSprintpediaQrisEligible,assertSupplierCatalogFresh,validateOrderInput,getSprintpediaCheckoutReadiness,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidSupplierOrders,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser};
+module.exports={SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice,getSprintpediaPriceQuote,isSprintpediaQrisEligible,assertSupplierCatalogFresh,ensureSupplierCatalogFresh,validateOrderInput,getSprintpediaCheckoutReadiness,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidSupplierOrders,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser};

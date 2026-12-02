@@ -1302,7 +1302,7 @@ test('order payment locks follow order before payment',()=>{
     path.join(root,'src/jobs/payment-expiration.job.js'),
     'utf8'
   );
-  const loop=job.indexOf('for(const payment of expired)');
+  const loop=job.indexOf('async function expirePayment');
   const expiryOrderLock=job.indexOf(
     'select * from orders where id=$1 for update',
     loop
@@ -3666,11 +3666,13 @@ test('scheduled expiry route is protected and configured for GitHub Actions Cron
 
   assert.match(server,/app\.use\('\/api\/cron',\s*cronRouter\)/);
   assert.match(routes,/cronRouter\.get\('\/expire',cron\.requireCronSecret/);
+  assert.match(routes,/cronRouter\.get\('\/payment-expiration',cron\.requireCronSecret/);
   assert.match(cron,/CRON_SECRET/);
   assert.match(workflow,/cron:\s*'3-59\/5 \* \* \* \*'/);
   assert.match(workflow,/secrets\.CRON_SECRET/);
   assert.match(workflow,/APP_URL:\s*\$\{\{\s*secrets\.APP_URL\s*\}\}/);
 assert.match(workflow,/\$\{APP_URL%\/\}\/api\/cron\/expire/);
+assert.match(workflow,/\$\{APP_URL%\/\}\/api\/cron\/payment-expiration/);
 });
 
 // BEGIN JYYR_BUATQRIS_ISOLATED_ROUTE_TEST
@@ -3783,18 +3785,18 @@ test('BuatQris route is isolated and mounted before JSON parsing',()=>{
   test('BuatQris checks expiry before retrying a placeholder', () => {
     assert.match(
       paymentSource,
-      /coalesce\(\s*expires_at,\s*created_at \+ interval '60 minutes'\s*\) <= clock_timestamp\(\)/
+      /least\(\s*coalesce\(expires_at,created_at\+interval '30 minutes'\),\s*created_at\+interval '30 minutes'\s*\) <= clock_timestamp\(\)/
     );
     assert.match(paymentSource, /provisioningReason:'PAYMENT_EXPIRED'/);
     assert.match(
       paymentSource,
-      /expires_at=clock_timestamp\(\)\+interval '60 minutes'/
+      /expires_at=created_at\+interval '30 minutes'/
     );
   });
 
   test('expiration job checks current expiry while locking payment', () => {
     const fallbackChecks = expirySource.match(
-      /coalesce\(expires_at, case when lower\(provider\)='buatqris' then created_at \+ interval '60 minutes' else created_at \+ interval '30 minutes' end\) < clock_timestamp\(\)/g
+      /least\(coalesce\(expires_at,created_at\+interval '30 minutes'\),created_at\+interval '30 minutes'\)<=clock_timestamp\(\)/g
     ) || [];
     assert.ok(
       fallbackChecks.length >= 2,
@@ -3803,15 +3805,15 @@ test('BuatQris route is isolated and mounted before JSON parsing',()=>{
     assert.match(expirySource, /for update/);
   });
 
-  test('BuatQris treats NULL expiry consistently with the 60-minute fallback', () => {
+  test('BuatQris caps stored expiry at 30 minutes from placeholder creation', () => {
     assert.match(
       paymentSource,
-      /coalesce\(\s*expires_at,\s*created_at \+ interval '60 minutes'/
+      /least\(\s*coalesce\(expires_at,created_at\+interval '30 minutes'\),\s*created_at\+interval '30 minutes'\)/
     );
     assert.match(paymentSource, /expires_at is null/);
     assert.match(
       paymentSource,
-      /set expires_at=created_at \+ interval '60 minutes'/
+      /set expires_at=created_at \+ interval '30 minutes'/
     );
     assert.match(
       paymentSource,

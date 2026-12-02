@@ -17,7 +17,11 @@ Sprintpedia's supplied API contract has no client reference field on `/api/order
 
 Polling may use `/api/status` for known supplier IDs, in batches of at most 100. Map only documented values: `Pending` → `PENDING`, `Processing` → `PROCESSING`, `Partial` → `PARTIAL`, `Error` → `FAILED`, `Success` → `COMPLETED`. Do not convert `Partial` or `Error` into an automatic refund until Sprintpedia supplies its settlement/refund policy.
 
-The existing `/expire` cron now polls known Sprintpedia supplier IDs and reconciles paid local sidecars still in `not_submitted`. It does not retry `unknown` submissions. Order creation uses a documented field allowlist and preserves the supplier `data.price` text without treating it as a verified local-cost comparison. All automated order tests use mocks.
+The existing scheduled profile sync now automatically reconciles a single known accepted supplier order when its persisted before/after profile snapshots match the current profile balance and no other supplier reservation, top-up, or submission overlaps that balance movement. It records the observed balance delta as the debit, updates the financial audit, and lets the same durable cron retry paid orders waiting for provider balance. It does not infer charge semantics from `data.price`.
+
+An order submission with no provider order ID remains ambiguous: the documented `/api/status` endpoint requires that ID, and the provider contract has no lookup by local reference or idempotency key. Such a request cannot be safely reconciled or retried automatically without risking duplicate fulfillment. Keep it held for provider support/portal verification. Likewise, multiple concurrent/outstanding balance movements are not attributed to one order automatically.
+
+The existing `/expire` cron polls known Sprintpedia supplier IDs and reconciles paid local sidecars still in `not_submitted`. Order creation uses a documented field allowlist and preserves the supplier `data.price` text without treating it as a verified local-cost comparison. All automated order tests use mocks.
 
 ## Refill and cancel
 

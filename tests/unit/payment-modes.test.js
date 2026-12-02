@@ -162,7 +162,7 @@ test('BuatQris status reconciliation uses server-side fallback, not browser poll
   assert.match(cron,/reconcilePendingBuatQris/);
   assert.ok(
     cron.indexOf('reconcilePendingBuatQris') <
-    cron.indexOf('paymentExpiration.run()'),
+    cron.indexOf(".run({limit:100})"),
     'Status provider harus diperiksa sebelum pembayaran diexpire.'
   );
 });

@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {calculateOrderPrice,validateOrderInput,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser,isSprintpediaQrisEligible}=require('../../src/services/sprintpedia/order.service');
+const {calculateOrderPrice,validateOrderInput,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser,isSprintpediaQrisEligible,ensureSupplierCatalogFresh}=require('../../src/services/sprintpedia/order.service');
 const {BUATQRIS_MINIMUM_AMOUNT,BUATQRIS_MAXIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../src/config/payment');
 
 const primary={service_id:'25',provider_type:'primary',minimum_quantity:10,maximum_quantity:100,is_active:true,source_active:true,display_active:true};
@@ -289,7 +289,7 @@ function purchaseHarness({type='primary',method='BALANCE',duplicate=false,duplic
       BUATQRIS_ACCOUNT_ID:'test-account',BUATQRIS_SECRET_TOKEN:'test-secret-token-long-enough-123',
       BUATQRIS_SIGNING_SECRET:'test-signing-secret',BUATQRIS_CALLBACK_URL:'https://store.example/api/payment/webhook/buatqris',
       BUATQRIS_TEST_MODE:true,ENCRYPTION_KEY:key},
-    repository,catalogRepository,provider,
+    repository,catalogRepository,provider,refreshCatalog:async()=>({status:'skipped'}),
     telegram,
     payment:{createForOrder:async(_userId,createdOrder)=>{calls.payments+=1;calls.paymentOrderTotal=createdOrder.total;return {payment:{id:'payment-1',status:'PENDING',raw_reference:{total_amount:Number(createdOrder.total)+25}}};}},
     paymentRepository:{findLatestForOrderForUser:async()=>({status:'PENDING'})}
@@ -326,6 +326,20 @@ test('checkout blocks new customer charges when SprintPedia catalog sync is stal
     code:'SPRINTPEDIA_CATALOG_STALE',status:503
   });
   assert.equal(aged.calls.created.length,0);
+});
+
+test('a stale SprintPedia quote refreshes the catalog once and rechecks freshness before quoting',async()=>{
+  let state={last_synced_at:new Date(Date.now()-7*60*60_000).toISOString(),
+    next_sync_at:new Date(Date.now()-60_000).toISOString(),last_error_code:null};
+  let syncs=0;
+  const catalog={getSyncState:async()=>state};
+  const refreshed=await ensureSupplierCatalogFresh(catalog,{refreshCatalog:async()=>{
+    syncs++;
+    state={last_synced_at:new Date().toISOString(),next_sync_at:new Date(Date.now()+60*60_000).toISOString(),last_error_code:null};
+    return {status:'synced'};
+  }});
+  assert.equal(syncs,1);
+  assert.equal(refreshed.last_synced_at,state.last_synced_at);
 });
 
 test('wallet checkout persists a price snapshot, verifies debit, then submits once',async()=>{

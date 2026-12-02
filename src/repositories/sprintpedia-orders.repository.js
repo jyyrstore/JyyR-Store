@@ -263,6 +263,7 @@ async function markSupplierSubmitted({orderId,supplierOrderId,supplierChargeRaw,
   const charge=String(supplierChargeRaw??'');
   if(!/^\d+$/.test(id)||!/^\d+(?:\.\d+)?$/.test(charge))throw stateError('SPRINTPEDIA_ORDER_RESULT_INVALID','Respons supplier order tidak valid.',502);
   const result=await withTransaction(async client=>{
+    await client.query("select pg_advisory_xact_lock(hashtext('jyyrstore:sprintpedia:capital_reservation'))");
     const result=await client.query(
       `update sprintpedia_orders set supplier_order_id=$2,supplier_charge_raw=$3,
          submission_state='submitted',supplier_status='pending',submitted_at=now(),updated_at=now()
@@ -270,16 +271,61 @@ async function markSupplierSubmitted({orderId,supplierOrderId,supplierChargeRaw,
     );
     if(!result.rowCount)throw stateError('SPRINTPEDIA_SUBMISSION_STATE_INVALID','Transisi pengiriman order tidak valid.');
     const reservation=await client.query(
-      `update sprintpedia_supplier_reservations set reservation_status='RECONCILIATION_REQUIRED',supplier_order_id=$2,
-       observed_balance_after=$3,updated_at=now()
-       where order_id=$1 and reservation_status='ACTIVE' returning order_id`,[orderId,id,observedBalanceAfter]
+      `update sprintpedia_supplier_reservations set reservation_status=case
+          when $3::bigint is not null and observed_balance_before>$3::bigint
+           and not exists(select 1 from sprintpedia_supplier_reservations other
+             where other.order_id<>$1 and other.reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED'))
+           and not exists(select 1 from sprintpedia_orders where submission_state='submitting') then 'CONSUMED'
+          else 'RECONCILIATION_REQUIRED' end,
+       supplier_order_id=$2,observed_balance_after=$3,
+       verified_supplier_debit=case when $3::bigint is not null and observed_balance_before>$3::bigint
+          and not exists(select 1 from sprintpedia_supplier_reservations other
+            where other.order_id<>$1 and other.reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED'))
+          and not exists(select 1 from sprintpedia_orders where submission_state='submitting')
+          then observed_balance_before-$3::bigint else null end,
+       evidence_reference=case when $3::bigint is not null and observed_balance_before>$3::bigint
+          and not exists(select 1 from sprintpedia_supplier_reservations other
+            where other.order_id<>$1 and other.reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED'))
+          and not exists(select 1 from sprintpedia_orders where submission_state='submitting')
+          then 'SPRINTPEDIA_PROFILE_BALANCE_DELTA' else null end,
+       reconciled_at=case when $3::bigint is not null and observed_balance_before>$3::bigint
+          and not exists(select 1 from sprintpedia_supplier_reservations other
+            where other.order_id<>$1 and other.reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED'))
+          and not exists(select 1 from sprintpedia_orders where submission_state='submitting')
+          then now() else null end,updated_at=now()
+       where order_id=$1 and reservation_status='ACTIVE'
+       returning order_id,reservation_status,required_amount,observed_balance_before,verified_supplier_debit`,[orderId,id,observedBalanceAfter]
     );
     if(!reservation.rowCount)throw stateError('SPRINTPEDIA_CAPITAL_RESERVATION_MISSING','Reservasi modal supplier tidak tersedia setelah submission.');
-    await client.query(
-      `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,
-       latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalanceAfter]
-    );
     await client.query("update orders set status='PROCESSING',updated_at=now() where id=$1 and status='PAID'",[orderId]);
+    const unresolved=Number((await client.query(
+      `select count(*)::int count from sprintpedia_supplier_reservations
+       where reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED')`
+    )).rows[0].count);
+    const submitting=Number((await client.query(
+      `select count(*)::int count from sprintpedia_orders where submission_state='submitting'`
+    )).rows[0].count);
+    if(reservation.rows[0].reservation_status==='CONSUMED'&&!unresolved&&!submitting){
+      await client.query(
+        `update sprintpedia_supplier_capital_state set reconciliation_status='READY',last_reconciled_balance=$1,
+         latest_unconfirmed_balance=null,last_reconciled_at=now(),last_profile_sync_at=now(),updated_at=now() where id=1`,
+        [observedBalanceAfter]
+      );
+      await client.query(
+        `insert into sprintpedia_financial_audit_events(order_id,event_type,metadata)
+         values($1,'SPRINTPEDIA_SUPPLIER_DEBIT_AUTO_VERIFIED',$2::jsonb)`,
+        [orderId,JSON.stringify({requiredAmount:Number(reservation.rows[0].required_amount),
+          verifiedSupplierDebit:Number(reservation.rows[0].verified_supplier_debit),
+          observedBalanceBefore:Number(reservation.rows[0].observed_balance_before),observedBalanceAfter,
+          evidence:'unique_provider_profile_balance_delta'})]
+      );
+    }else{
+      await client.query(
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+         last_reconciled_balance=null,last_reconciled_at=null,latest_unconfirmed_balance=$1,updated_at=now() where id=1`,
+        [observedBalanceAfter]
+      );
+    }
     return (await client.query('select order_number from orders where id=$1',[orderId])).rows[0];
   });
   await notifySprintpediaFinancialEvent({event:'processing',orderNumber:result?.order_number,supplierOrderId:id});

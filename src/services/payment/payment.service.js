@@ -223,17 +223,17 @@ async function createForOrder(userId,order,returnUrl,options={}){
         ? (await client.query(
             `select
                (
-                 coalesce(
-                   expires_at,
-                   created_at + interval '60 minutes'
-                 ) <= clock_timestamp()
+               least(
+                 coalesce(expires_at,created_at+interval '30 minutes'),
+                 created_at+interval '30 minutes'
+               ) <= clock_timestamp()
                ) as expired,
                (
                  expires_at is null
                ) as missing_expiry,
-               coalesce(
-                 expires_at,
-                 created_at + interval '60 minutes'
+               least(
+                 coalesce(expires_at,created_at+interval '30 minutes'),
+                 created_at+interval '30 minutes'
                ) as effective_expires_at
              from payments
              where id=$1`,
@@ -244,7 +244,7 @@ async function createForOrder(userId,order,returnUrl,options={}){
       if(providerName==='buatqris' && expiryCheck?.missing_expiry){
         await client.query(
           `update payments
-           set expires_at=created_at + interval '60 minutes',
+           set expires_at=created_at + interval '30 minutes',
                updated_at=clock_timestamp()
            where id=$1
              and expires_at is null`,
@@ -304,7 +304,7 @@ async function createForOrder(userId,order,returnUrl,options={}){
        */
       if(providerName==='buatqris' && retryKnownNotSent){
         const claimed=await client.query(
-          "update payments set raw_reference=coalesce(raw_reference,'{}'::jsonb)||$2::jsonb,expires_at=clock_timestamp()+interval '60 minutes',updated_at=clock_timestamp() where id=$1 and status='PENDING' and coalesce(expires_at,created_at+interval '60 minutes')>clock_timestamp() returning id",
+          "update payments set raw_reference=coalesce(raw_reference,'{}'::jsonb)||$2::jsonb,expires_at=created_at+interval '30 minutes',updated_at=clock_timestamp() where id=$1 and status='PENDING' and least(coalesce(expires_at,created_at+interval '30 minutes'),created_at+interval '30 minutes')>clock_timestamp() returning id",
           [
             existing.id,
             JSON.stringify({
@@ -369,7 +369,7 @@ async function createForOrder(userId,order,returnUrl,options={}){
           $6,
           case
             when lower($3)='buatqris'
-              then now()+interval '60 minutes'
+              then now()+interval '30 minutes'
             else now()+interval '30 minutes'
           end,
           $7
@@ -411,6 +411,7 @@ async function createForOrder(userId,order,returnUrl,options={}){
       paymentId:existing.id,
       orderId:locked.id,
       amount:Number(locked.total),
+      paymentCreatedAt:existing.created_at,
       idempotencyKey,
       customer:{
         userId,
@@ -501,11 +502,14 @@ async function createForOrder(userId,order,returnUrl,options={}){
    */
   const fallbackExpiryMinutes=
     paymentConfig.paymentExpiryFallbackMinutes(providerName);
-  const expiresAt=
-    result.expiresAt &&
-    Number.isFinite(Date.parse(String(result.expiresAt)))
-      ? result.expiresAt
-      : new Date(Date.now()+fallbackExpiryMinutes*60*1000).toISOString();
+  const paymentCreatedAt=Date.parse(prepared.payment?.created_at||prepared.paymentCreatedAt||'');
+  const fallbackDeadline=Number.isFinite(paymentCreatedAt)
+    ?paymentCreatedAt+fallbackExpiryMinutes*60*1000
+    :Date.now()+fallbackExpiryMinutes*60*1000;
+  const providerDeadline=Date.parse(String(result.expiresAt||''));
+  const expiresAt=new Date(Number.isFinite(providerDeadline)
+    ?Math.min(providerDeadline,fallbackDeadline)
+    :fallbackDeadline).toISOString();
 
   const saved=await withTransaction(async(client)=>{
     const current=(
@@ -531,7 +535,7 @@ async function createForOrder(userId,order,returnUrl,options={}){
              amount=$4,
              raw_reference=$5,
              idempotency_key=$6,
-             expires_at=$7,
+             expires_at=least($7::timestamptz,(select created_at+interval '30 minutes' from payments where id=$1)),
              updated_at=now()
          where id=$1
          returning *`,
@@ -1070,7 +1074,7 @@ async function reconcilePendingBuatQris({limit = 50} = {}) {
          id,
          user_id,
          status,
-         coalesce(
+         least(coalesce(
            case
              when raw_reference->>'expired_at' ~
                '^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,9})?)?$'
@@ -1092,8 +1096,8 @@ async function reconcilePendingBuatQris({limit = 50} = {}) {
              else null
            end,
            expires_at,
-           created_at + interval '60 minutes'
-         ) as reconciliation_expires_at,
+           created_at + interval '30 minutes'
+         ),created_at+interval '30 minutes') as reconciliation_expires_at,
          case
            when pg_input_is_valid(
              raw_reference->>'_buatqrisStatusCheckedAt',

@@ -285,7 +285,9 @@ const orderController={
    );
    return ok(res,{...created,payment:p},201)
  },
- list:async(req,res)=>ok(res,await orders.getUserOrders(req.user.id,req.query)),
+ list:async(req,res)=>{
+   return ok(res,await orders.getUserOrders(req.user.id,req.query));
+ },
  detail:async(req,res)=>{
    const o=await require('../repositories/orders.repository').findForUser(req.params.id,req.user.id);
    if(!o) throw Object.assign(new Error('Order not found.'),{status:404,code:'ORDER_NOT_FOUND',expose:true});
@@ -488,7 +490,7 @@ const sprintpediaOrderController={
    }
    const catalog=require('../repositories/sprintpedia-catalog.repository');
    const orderService=require('../services/sprintpedia/order.service');
-   await orderService.assertSupplierCatalogFresh(catalog);
+   await orderService.ensureSupplierCatalogFresh(catalog);
    const service=await catalog.findVisibleService(serviceId);
    const quote=orderService.getSprintpediaPriceQuote(service,quantity);
    return ok(res,quote);

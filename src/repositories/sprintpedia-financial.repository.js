@@ -499,6 +499,44 @@ async function recordAutomaticSupplierBalanceSnapshot({observedBalance,exactBala
     if(state.profile_sync_lease_token!==leaseToken){
       throw failure('SPRINTPEDIA_BALANCE_SYNC_LEASE_LOST','Lease sinkronisasi saldo Sprintpedia sudah tidak berlaku.');
     }
+    const autoReconcileCandidates=(await client.query(
+      `select r.order_id,r.observed_balance_before,r.observed_balance_after
+       from sprintpedia_supplier_reservations r
+       join sprintpedia_orders s on s.order_id=r.order_id
+       where r.reservation_status in ('RECONCILIATION_REQUIRED','SUBMISSION_UNKNOWN')
+         and r.observed_balance_before is not null and r.observed_balance_after is not null
+         and s.submission_state='submitted' and s.supplier_order_id is not null
+         and s.supplier_status in ('pending','processing','partial','completed')
+       order by r.created_at,r.order_id for update of r`)
+    ).rows;
+    let autoReconciledReservations=0;
+    for(const candidate of autoReconcileCandidates){
+      const before=Number(candidate.observed_balance_before);
+      const after=Number(candidate.observed_balance_after);
+      if(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||after!==observedBalance)continue;
+      const delta=BigInt(before)-BigInt(after);
+      if(delta<=0n||delta>BigInt(Number.MAX_SAFE_INTEGER))continue;
+      const verifiedDebit=Number(delta);
+      const updated=await client.query(
+        `update sprintpedia_supplier_reservations set reservation_status='CONSUMED',verified_supplier_debit=$2,
+         evidence_reference='SPRINTPEDIA_PROFILE_BALANCE_DELTA',reconciled_at=now(),updated_at=now()
+         where order_id=$1 and reservation_status in ('RECONCILIATION_REQUIRED','SUBMISSION_UNKNOWN')
+           and not exists(select 1 from sprintpedia_supplier_reservations other
+             where other.order_id<>$1 and other.reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED'))
+           and not exists(select 1 from sprintpedia_supplier_capital_events
+             where event_type='MANUAL_TOPUP_PENDING' and verification_status='PENDING_RECONCILIATION')
+           and not exists(select 1 from sprintpedia_orders where submission_state='submitting') returning order_id`,
+        [candidate.order_id,verifiedDebit]
+      );
+      if(!updated.rowCount)continue;
+      await client.query(
+        `insert into sprintpedia_financial_audit_events(order_id,event_type,metadata)
+         values($1,'SPRINTPEDIA_SUPPLIER_DEBIT_AUTO_VERIFIED',$2::jsonb)`,
+        [candidate.order_id,JSON.stringify({source:'sprintpedia_profile_cron',verifiedSupplierDebit:verifiedDebit,
+          observedBalanceBefore:before,observedBalanceAfter:after,evidence:'unique_provider_profile_balance_delta'})]
+      );
+      autoReconciledReservations++;
+    }
     const activeReservations=Number((await client.query(
       `select count(*)::int count from sprintpedia_supplier_reservations
        where reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED')`
@@ -511,14 +549,14 @@ async function recordAutomaticSupplierBalanceSnapshot({observedBalance,exactBala
       `select count(*)::int count from sprintpedia_orders where submission_state='submitting'`
     )).rows[0].count);
     const previousBalance=state.last_reconciled_balance===null?null:Number(state.last_reconciled_balance);
-    if(activeReservations||pendingTopUps||submittingOrders){
+    if(activeReservations||submittingOrders){
       await client.query(
         `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
          last_reconciled_balance=null,last_reconciled_at=null,latest_unconfirmed_balance=$1,
          last_profile_sync_at=now(),profile_sync_lease_token=null,profile_sync_lease_expires_at=null,updated_at=now()
          where id=1`,[observedBalance]
       );
-      return {synced:true,state:'observed_unconfirmed',balance:observedBalance,activeReservations,pendingTopUps,submittingOrders};
+      return {synced:true,state:'observed_unconfirmed',balance:observedBalance,activeReservations,pendingTopUps,submittingOrders,autoReconciledReservations};
     }
     if(state.reconciliation_status==='READY'&&previousBalance===observedBalance){
       await client.query(
@@ -531,22 +569,13 @@ async function recordAutomaticSupplierBalanceSnapshot({observedBalance,exactBala
       `select id from sprintpedia_supplier_capital_events where verification_status='CONFIRMED'
        order by confirmed_at desc,created_at desc limit 1`
     )).rows[0];
-    if(!baseline){
-      await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
-         last_reconciled_balance=null,last_reconciled_at=null,latest_unconfirmed_balance=$1,
-         last_profile_sync_at=now(),profile_sync_lease_token=null,profile_sync_lease_expires_at=null,updated_at=now()
-         where id=1`,[observedBalance]
-      );
-      return {synced:true,state:'baseline_missing',balance:observedBalance};
-    }
     const delta=previousBalance===null?0:observedBalance-previousBalance;
     await client.query(
       `update sprintpedia_supplier_capital_state set reconciliation_status='READY',last_reconciled_balance=$1,
        latest_unconfirmed_balance=null,last_reconciled_at=now(),last_profile_sync_at=now(),
        profile_sync_lease_token=null,profile_sync_lease_expires_at=null,updated_at=now() where id=1`,[observedBalance]
     );
-    await client.query(
+    if(baseline)await client.query(
       `insert into sprintpedia_financial_audit_events(capital_event_id,event_type,metadata)
        values($1,'SPRINTPEDIA_BALANCE_AUTO_SYNCED',$2::jsonb)`,
       [baseline.id,JSON.stringify({source:'sprintpedia_profile_cron',previousBalance,observedBalance,

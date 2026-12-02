@@ -5,9 +5,9 @@ const {
   paymentExpiryFallbackMinutes
 } = require('../../src/config/payment');
 
-test('BuatQris local fallback matches the provider one-hour lifetime', () => {
-  assert.equal(paymentExpiryFallbackMinutes('buatqris'), 60);
-  assert.equal(paymentExpiryFallbackMinutes('BUATQRIS'), 60);
+test('BuatQris local payment expiry is capped at 30 minutes', () => {
+  assert.equal(paymentExpiryFallbackMinutes('buatqris'), 30);
+  assert.equal(paymentExpiryFallbackMinutes('BUATQRIS'), 30);
   assert.equal(paymentExpiryFallbackMinutes('xendit'), 30);
 });
 

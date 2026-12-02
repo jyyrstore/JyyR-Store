@@ -45,10 +45,10 @@ test('candidate query preserves the provider reference filter and batch limit', 
   assert.match(reconcile, /limit \$1/);
 });
 
-test('BuatQris fallback uses one hour when provider expiry is invalid or absent', () => {
+test('BuatQris fallback is capped at 30 minutes when provider expiry is invalid or absent', () => {
   assert.match(
     reconcile,
-    /else null[\s\S]*?expires_at,[\s\S]*?created_at \+ interval '60 minutes'/
+    /least\(coalesce\([\s\S]*?expires_at,[\s\S]*?created_at \+ interval '30 minutes'[\s\S]*?created_at\+interval '30 minutes'\)/
   );
 });
 

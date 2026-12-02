@@ -1,63 +1,43 @@
 const {query,withTransaction}=require('../config/database');
-async function run(){
-  const expired=(await query("select id,order_id from payments where status='PENDING' and coalesce(expires_at, case when lower(provider)='buatqris' then created_at + interval '60 minutes' else created_at + interval '30 minutes' end) < clock_timestamp() limit 500")).rows;
-  for(const payment of expired){
-    await withTransaction(async(client)=>{
-      /*
-       * Gateway order memakai urutan ORDER -> PAYMENT, sama dengan
-       * createForOrder dan webhook. Deposit tidak memiliki order dan
-       * tetap dilock lewat payment sebelum baris deposit diperbarui.
-       */
-      const lockedOrder=payment.order_id
-        ? (await client.query(
-            'select * from orders where id=$1 for update',
-            [payment.order_id]
-          )).rows[0]||null
-        : null;
-
-      const current=(await client.query(
-        "select * from payments where id=$1 and status='PENDING' and coalesce(expires_at, case when lower(provider)='buatqris' then created_at + interval '60 minutes' else created_at + interval '30 minutes' end) < clock_timestamp() for update",
-        [payment.id]
-      )).rows[0];
-
-      if(!current||current.status!=='PENDING') return;
-
-      // Jika relasi berubah sejak daftar kandidat dibaca, biarkan
-      // eksekusi berikutnya menangani payment dengan relasi terbaru.
-      if(current.order_id!==payment.order_id) return;
-
-      await client.query(
-        "update payments set status='EXPIRED',updated_at=now() where id=$1",
-        [payment.id]
-      );
-
-      await client.query(
-        "update deposits set status='EXPIRED',webhook_status='EXPIRED',updated_at=now() where payment_id=$1 and status='PENDING'",
-        [payment.id]
-      );
-
-      if(current.order_id){
-        const order=lockedOrder;
-        if(order&&order.status==='PENDING'){
-          await client.query(
-            "update orders set status='EXPIRED',updated_at=now() where id=$1",
-            [order.id]
-          );
-          if(order.payment_method!=='SANDBOX'){
-            const items=(await client.query(
-              'select product_id,variant_id,quantity from order_items where order_id=$1',
-              [order.id]
-            )).rows;
-
-            for(const item of items){
-              if(item.variant_id) await client.query('update product_variants set reserved_stock=greatest(reserved_stock-$2,0),updated_at=now() where id=$1',[item.variant_id,item.quantity]);
-              else await client.query('update products set reserved_stock=greatest(reserved_stock-$2,0),updated_at=now() where id=$1',[item.product_id,item.quantity]);
-            }
-          }
+async function expirePayment(payment){
+  return withTransaction(async(client)=>{
+    /* Lock order before payment to match checkout/webhook order. */
+    const lockedOrder=payment.order_id
+      ? (await client.query('select * from orders where id=$1 for update',[payment.order_id])).rows[0]||null
+      : null;
+    const current=(await client.query(
+      "select * from payments where id=$1 and status='PENDING' and least(coalesce(expires_at,created_at+interval '30 minutes'),created_at+interval '30 minutes')<=clock_timestamp() for update",
+      [payment.id]
+    )).rows[0];
+    if(!current||current.order_id!==payment.order_id)return false;
+    await client.query("update payments set status='EXPIRED',updated_at=now() where id=$1",[payment.id]);
+    await client.query("update deposits set status='EXPIRED',webhook_status='EXPIRED',updated_at=now() where payment_id=$1 and status='PENDING'",[payment.id]);
+    if(current.order_id&&lockedOrder?.status==='PENDING'){
+      await client.query("update orders set status='EXPIRED',updated_at=now() where id=$1",[lockedOrder.id]);
+      if(lockedOrder.payment_method!=='SANDBOX'){
+        const items=(await client.query('select product_id,variant_id,quantity from order_items where order_id=$1',[lockedOrder.id])).rows;
+        for(const item of items){
+          if(item.variant_id)await client.query('update product_variants set reserved_stock=greatest(reserved_stock-$2,0),updated_at=now() where id=$1',[item.variant_id,item.quantity]);
+          else await client.query('update products set reserved_stock=greatest(reserved_stock-$2,0),updated_at=now() where id=$1',[item.product_id,item.quantity]);
         }
       }
-    });
+    }
+    return true;
+  });
+}
+
+async function expirePayments(candidates){
+  let expired=0;
+  for(const payment of candidates){
+    if(await expirePayment(payment))expired++;
   }
+  return expired;
+}
+
+async function run({limit=500}={}){
+  const cap=Math.max(1,Math.min(500,Number(limit)||500));
+  const expired=(await query("select id,order_id from payments where status='PENDING' and least(coalesce(expires_at,created_at+interval '30 minutes'),created_at+interval '30 minutes')<=clock_timestamp() order by expires_at asc nulls first,id asc limit $1",[cap])).rows;
+  const expiredCount=await expirePayments(expired);
   /*
    * Safety net for the tiny window between the gateway order transaction
    * and creation of its local payment placeholder.
@@ -79,7 +59,7 @@ async function run(){
            where p.order_id=o.id
              and p.status in ('PENDING','PAID')
          )
-       limit 500`
+       limit $1`,[cap]
     )
   ).rows;
 
@@ -133,7 +113,7 @@ async function run(){
   }
 
   return {
-    expired:expired.length,
+    expired:expiredCount,
     orphanOrdersExpired:orphanOrders.length
   };
 }
