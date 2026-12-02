@@ -6587,7 +6587,9 @@ body[data-view="pages/top-order"] .top-order-customers-empty .empty-state{
 .owner-finance-balance-card{
   display:flex;
   flex-direction:column;
+  align-items:center;
   justify-content:center;
+  text-align:center;
   gap:7px;
   min-width:0;
   padding:18px;

@@ -11,6 +11,7 @@ const {
   syncSprintpediaSupplierBalance
 }=require('../../src/services/sprintpedia/financial-reconciliation.service');
 const canonicalOrderRepository=require('../../src/repositories/sprintpedia-orders.repository');
+const financialRepository=require('../../src/repositories/sprintpedia-financial.repository');
 
 test('manual top-up confirmation needs a matching observed balance increase and evidence attestation',()=>{
   const valid={expectedAmount:100000,reportedAmount:100000,balanceBefore:250000,balanceAfter:350000,
@@ -47,45 +48,55 @@ test('manual top-up mismatch stays unconfirmed and does not write a confirmation
   assert.equal(confirmed,0);
 });
 
-test('automatic profile sync floors provider decimals and persists current whole-unit balance',async()=>{
+test('automatic profile sync floors decimals, uses an independent lease, and records once',async()=>{
   const now=Date.now();
   const calls=[];
   let released=0;
   const result=await syncSprintpediaSupplierBalance({now,provider:{getProfile:async()=>({balance:6118.41})},repository:{
-    acquireSupplierProcessorLock:async()=> 'lease-1',
-    releaseSupplierProcessorLock:async()=>{released++;},
-    getSupplierBalanceSyncState:async()=>({reconciliation_status:'RECONCILIATION_REQUIRED',active_reservations:0,pending_manual_topups:0}),
+    acquireSupplierProcessorLock:async()=>assert.fail('balance polling must not depend on the order processor lock'),
+    getSupplierBalanceSyncState:async()=>({reconciliation_status:'RECONCILIATION_REQUIRED',last_profile_sync_attempted_at:null,active_reservations:0,pending_manual_topups:0}),
+    acquireAutomaticSupplierBalanceSyncLease:async()=> 'balance-lease-1',
+    releaseAutomaticSupplierBalanceSyncLease:async token=>{assert.equal(token,'balance-lease-1');released++;},
     recordAutomaticSupplierBalanceSnapshot:async input=>{calls.push(input);return {synced:true,state:'ready',balance:input.observedBalance};}
   }});
-  assert.deepEqual(calls,[{observedBalance:6118,exactBalance:6118.41}]);
+  assert.deepEqual(calls,[{observedBalance:6118,exactBalance:6118.41,leaseToken:'balance-lease-1'}]);
   assert.deepEqual(result,{synced:true,state:'ready',balance:6118});
   assert.equal(released,1);
 });
 
-test('automatic profile sync waits while supplier reservations or a manual top-up are unresolved',async()=>{
+test('automatic profile sync records the latest provider balance while reservations or top-ups remain unresolved',async()=>{
   for(const state of [
     {active_reservations:1,pending_manual_topups:0},
-    {active_reservations:0,pending_manual_topups:1}
+    {active_reservations:0,pending_manual_topups:1},
+    {active_reservations:0,pending_manual_topups:0,submitting_orders:1}
   ]){
+    const calls=[];
     let profileReads=0;
-    const result=await syncSprintpediaSupplierBalance({provider:{getProfile:async()=>{profileReads++;return {balance:500};}},repository:{
-      getSupplierBalanceSyncState:async()=>({reconciliation_status:'READY',...state}),
-      recordAutomaticSupplierBalanceSnapshot:async()=>assert.fail('must not write while unresolved')
+    const result=await syncSprintpediaSupplierBalance({provider:{getProfile:async()=>{profileReads++;return {balance:500.75};}},repository:{
+      getSupplierBalanceSyncState:async()=>({reconciliation_status:'READY',last_profile_sync_attempted_at:null,...state}),
+      acquireAutomaticSupplierBalanceSyncLease:async()=> 'lease-unresolved',
+      releaseAutomaticSupplierBalanceSyncLease:async()=>true,
+      recordAutomaticSupplierBalanceSnapshot:async input=>{calls.push(input);return {synced:true,state:'observed_unconfirmed',balance:input.observedBalance};}
     }});
-    assert.equal(result.synced,false);
-    assert.equal(profileReads,0);
+    assert.deepEqual(result,{synced:true,state:'observed_unconfirmed',balance:500});
+    assert.equal(profileReads,1);
+    assert.deepEqual(calls,[{observedBalance:500,exactBalance:500.75,leaseToken:'lease-unresolved'}]);
   }
 });
 
-test('automatic profile sync quietly skips while another supplier worker owns the lease',async()=>{
+test('automatic profile sync does not depend on an active supplier processor lease',async()=>{
   let profileReads=0;
+  let released=0;
   const result=await syncSprintpediaSupplierBalance({provider:{getProfile:async()=>{profileReads++;return {balance:500};}},repository:{
     acquireSupplierProcessorLock:async()=>null,
-    getSupplierBalanceSyncState:async()=>assert.fail('must skip before reading state'),
-    recordAutomaticSupplierBalanceSnapshot:async()=>assert.fail('must not write while locked')
+    getSupplierBalanceSyncState:async()=>({last_profile_sync_at:null}),
+    acquireAutomaticSupplierBalanceSyncLease:async()=> 'sync-lease',
+    releaseAutomaticSupplierBalanceSyncLease:async()=>{released++;},
+    recordAutomaticSupplierBalanceSnapshot:async()=>({synced:true,state:'ready',balance:500})
   }});
-  assert.deepEqual(result,{synced:false,state:'processor_locked'});
-  assert.equal(profileReads,0);
+  assert.deepEqual(result,{synced:true,state:'ready',balance:500});
+  assert.equal(profileReads,1);
+  assert.equal(released,1);
 });
 
 test('automatic profile sync is throttled and wired to a protected GitHub Actions cron',()=>{
@@ -101,9 +112,12 @@ test('automatic profile sync is throttled and wired to a protected GitHub Action
   assert.match(workflow,/\/api\/cron\/sprintpedia-balance-sync/);
   assert.match(routes,/cronRouter\.get\('\/sprintpedia-balance-sync',cron\.requireCronSecret,asyncHandler\(cron\.sprintpediaBalanceSync\)\)/);
   assert.match(cron,/syncSprintpediaSupplierBalance/);
-  assert.match(server,/sprintpediaBalanceSyncTimer=setInterval\(\(\)=>\{void runSprintpediaBalanceSync\(\);\},5\*60_000\)/);
+  assert.doesNotMatch(cron,/pendingBalance:\(\)=>orderService\.reconcilePaidPendingBalanceOrders/);
+  assert.doesNotMatch(server,/sprintpediaBalanceSyncTimer=setInterval/);
   return syncSprintpediaSupplierBalance({now,provider:{getProfile:async()=>assert.fail('must respect sync interval')},repository:{
-    getSupplierBalanceSyncState:async()=>({reconciliation_status:'READY',last_reconciled_at:new Date(now-1000).toISOString(),active_reservations:0,pending_manual_topups:0}),
+    getSupplierBalanceSyncState:async()=>({reconciliation_status:'READY',last_profile_sync_attempted_at:new Date(now-1000).toISOString()}),
+    acquireAutomaticSupplierBalanceSyncLease:async()=>assert.fail('must not claim a lease when sync is not due'),
+    releaseAutomaticSupplierBalanceSyncLease:async()=>assert.fail('must not release a missing lease'),
     recordAutomaticSupplierBalanceSnapshot:async()=>assert.fail('must not write when sync is not due')
   }}).then(result=>assert.deepEqual(result,{synced:false,state:'not_due'}));
 });
@@ -116,9 +130,39 @@ test('internal available capital subtracts active reservations without claiming 
 
 test('canonical Sprintpedia order repository exposes the persistent financial reservation and lease boundary',()=>{
   for(const method of ['acquireSupplierProcessorLock','releaseSupplierProcessorLock','reserveSupplierCapital',
-    'supplierReservationsCoveredByBalance','reconcileSupplierDebit','recordSupplierBalanceReconciliation',
-    'getSupplierBalanceSyncState','recordAutomaticSupplierBalanceSnapshot']){
+    'supplierReservationsCoveredByBalance','reconcileSupplierDebit']){
     assert.equal(typeof canonicalOrderRepository[method],'function',`${method} must be wired into cron/fulfillment repository`);
+  }
+});
+
+
+test('automatic balance sync repository owns its distinct durable lease APIs',()=>{
+  for(const method of ['getSupplierBalanceSyncState','acquireAutomaticSupplierBalanceSyncLease',
+    'releaseAutomaticSupplierBalanceSyncLease','recordAutomaticSupplierBalanceSnapshot']){
+    assert.equal(typeof financialRepository[method],'function',`${method} must exist for protected cron polling`);
+  }
+});
+
+test('automatic provider polling has durable timestamp and independent lease migration',()=>{
+  const migration=fs.readFileSync('database/migrations/065_sprintpedia_automatic_balance_sync.sql','utf8');
+  const repository=fs.readFileSync('src/repositories/sprintpedia-financial.repository.js','utf8');
+  assert.match(migration,/ADD COLUMN last_profile_sync_at timestamptz/);
+  assert.match(migration,/ADD COLUMN last_profile_sync_attempted_at timestamptz/);
+  assert.match(migration,/profile_sync_lease_token uuid/);
+  assert.match(repository,/async function acquireAutomaticSupplierBalanceSyncLease/);
+  assert.match(repository,/async function releaseAutomaticSupplierBalanceSyncLease/);
+  assert.match(repository,/SPRINTPEDIA_BALANCE_SYNC_LEASE_LOST/);
+});
+
+test('RECONCILIATION_REQUIRED transitions invalidate the READY balance snapshot before updating state',()=>{
+  for(const path of ['src/repositories/sprintpedia-orders.repository.js','src/repositories/sprintpedia-financial.repository.js']){
+    const source=fs.readFileSync(path,'utf8');
+    const transitions=[...source.matchAll(/set reconciliation_status='RECONCILIATION_REQUIRED',[\s\S]{0,220}?where id=1/g)];
+    assert.ok(transitions.length>0,`${path} must contain guarded state transitions`);
+    for(const [transition] of transitions){
+      assert.match(transition,/last_reconciled_balance=null/);
+      assert.match(transition,/last_reconciled_at=null/);
+    }
   }
 });
 
@@ -152,16 +196,16 @@ test('pending supplier orders are FIFO with a stable order ID tie-breaker',()=>{
   assert.deepEqual(orders.map(row=>row.order_id),['a','b','c']);
 });
 
-test('wallet timeout refunds only definite pre-submission outcomes and recovers ambiguous submissions first',()=>{
+test('automatic refund requires a confirmed shortage and the full 30 minute deadline',()=>{
   const repository=fs.readFileSync('src/repositories/sprintpedia-orders.repository.js','utf8');
   const cron=fs.readFileSync('src/controllers/cron.controller.js','utf8');
   const server=fs.readFileSync('server.js','utf8');
-  const refund=repository.split('async function refundUnconfirmedWalletOrders')[1].split('async function refundExpiredPendingBalance')[0];
-  assert.match(refund,/submission_state in \('not_submitted','pending_balance','rejected'\)/);
-  assert.doesNotMatch(refund,/submission_state in \([^)]*'submitting'/);
-  assert.doesNotMatch(refund,/submission_state in \([^)]*'unknown'/);
-  assert.match(cron,/recoverStaleSupplierSubmissions\(\{repository,limit:25\}\)[\s\S]*?refundUnconfirmedWalletOrders/);
-  assert.match(server,/recoverStaleSupplierSubmissions\(\{repository,limit:25\}\)[\s\S]*?refundUnconfirmedWalletOrders/);
+  const refund=repository.split('async function refundExpiredPendingBalance')[1].split('async function markSubmissionRejected')[0];
+  assert.match(refund,/balance_shortage_at<=now\(\)-interval '30 minutes'/);
+  assert.match(refund,/row.submission_state!=='pending_balance'/);
+  assert.match(refund,/status='REFUNDED'/);
+  assert.doesNotMatch(cron,/refundUnconfirmedWalletOrders/);
+  assert.doesNotMatch(server,/setInterval/);
 });
 
 test('profit stays pending until both transaction settlement and supplier debit are evidenced',()=>{

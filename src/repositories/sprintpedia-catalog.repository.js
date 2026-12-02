@@ -477,4 +477,11 @@ async function failSync({leaseToken,errorCode,retryMinutes=15}={}){
   );
 }
 
-module.exports={categoryKey,replaceSnapshot,publishMappedCatalog,listCatalog,findOrderableService,findVisibleService,listPlatformCategories,listOwnerProducts,countOwnerProducts,findOwnerProduct,saveOwnerProduct,updateDisplayCategory,updateMediaPath,isMediaReferenced,listVisibleCatalog,listPublicCatalog,claimSync,completeSync,failSync};
+async function getSyncState(){
+  return (await query(
+    `select last_synced_at,next_sync_at,last_error_code,last_error_at
+     from sprintpedia_catalog_sync_state where id=1`
+  )).rows[0]||null;
+}
+
+module.exports={categoryKey,replaceSnapshot,publishMappedCatalog,listCatalog,findOrderableService,findVisibleService,listPlatformCategories,listOwnerProducts,countOwnerProducts,findOwnerProduct,saveOwnerProduct,updateDisplayCategory,updateMediaPath,isMediaReferenced,listVisibleCatalog,listPublicCatalog,claimSync,completeSync,failSync,getSyncState};

@@ -13,33 +13,32 @@ async function withSupplierProcessorLease(repository,work){
 async function syncSprintpediaSupplierBalance({provider,repository,now=Date.now(),minimumIntervalMs=SUPPLIER_BALANCE_SYNC_INTERVAL_MS}={}){
   if(typeof provider?.getProfile!=='function'||
     typeof repository?.getSupplierBalanceSyncState!=='function'||
+    typeof repository?.acquireAutomaticSupplierBalanceSyncLease!=='function'||
+    typeof repository?.releaseAutomaticSupplierBalanceSyncLease!=='function'||
     typeof repository?.recordAutomaticSupplierBalanceSnapshot!=='function'){
     throw Object.assign(new Error('Sinkronisasi saldo Sprintpedia tidak tersedia.'),{code:'SPRINTPEDIA_BALANCE_SYNC_UNAVAILABLE',status:503});
   }
-  const hasLease=typeof repository.acquireSupplierProcessorLock==='function';
-  const leaseToken=hasLease?await repository.acquireSupplierProcessorLock({leaseSeconds:120}):null;
-  if(hasLease&&!leaseToken)return {synced:false,state:'processor_locked'};
+  const state=await repository.getSupplierBalanceSyncState();
+  if(!state)return {synced:false,state:'capital_state_missing'};
+  const lastSync=Date.parse(state.last_profile_sync_attempted_at||state.last_profile_sync_at||'');
+  if(Number.isFinite(lastSync)&&Number(now)-lastSync<minimumIntervalMs){
+    return {synced:false,state:'not_due'};
+  }
+  const leaseToken=await repository.acquireAutomaticSupplierBalanceSyncLease({minimumIntervalMs});
+  if(!leaseToken)return {synced:false,state:'sync_locked_or_not_due'};
   try{
-    const state=await repository.getSupplierBalanceSyncState();
-    if(!state)return {synced:false,state:'capital_state_missing'};
-    if(Number(state.active_reservations)>0)return {synced:false,state:'active_reservations'};
-    if(Number(state.pending_manual_topups)>0)return {synced:false,state:'pending_manual_topup'};
-    const lastSync=Date.parse(state.last_reconciled_at||'');
-    if(state.reconciliation_status==='READY'&&Number.isFinite(lastSync)&&
-      Number(now)-lastSync<minimumIntervalMs){
-      return {synced:false,state:'not_due'};
-    }
     const profile=await provider.getProfile();
     const observedBalance=toProviderBalanceUnits(profile?.balance);
     if(observedBalance===null){
-      throw Object.assign(new Error('Saldo provider Sprintpedia tidak valid.'),{code:'SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED',status:503});
+      throw Object.assign(new Error('Saldo provider SprintPedia tidak valid.'),{code:'SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED',status:503});
     }
-    return repository.recordAutomaticSupplierBalanceSnapshot({
+    return await repository.recordAutomaticSupplierBalanceSnapshot({
       observedBalance,
-      exactBalance:Number(profile.balance)
+      exactBalance:Number(profile.balance),
+      leaseToken
     });
   }finally{
-    if(leaseToken)await repository.releaseSupplierProcessorLock(leaseToken).catch(()=>{});
+    await repository.releaseAutomaticSupplierBalanceSyncLease(leaseToken).catch(()=>{});
   }
 }
 

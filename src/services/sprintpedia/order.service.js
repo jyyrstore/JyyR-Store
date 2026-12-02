@@ -3,7 +3,7 @@ const defaultRepository=require('../../repositories/sprintpedia-orders.repositor
 const defaultCatalogRepository=require('../../repositories/sprintpedia-catalog.repository');
 const {loadEnv}=require('../../config/env');
 const {toProviderBalanceUnits}=require('./provider-balance.service');
-const {getBuatQrisReadiness,isValidBuatQrisAmount}=require('../../config/payment');
+const {getBuatQrisReadiness,BUATQRIS_MINIMUM_AMOUNT,BUATQRIS_MAXIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../config/payment');
 const {encrypt,decrypt,randomId}=require('../../utils/crypto');
 
 function orderError(code,message,status=400){
@@ -28,6 +28,10 @@ function cleanText(value,name,maxLength){
 
 const SPRINTPEDIA_MARKUP_PERCENT=50;
 const SPRINTPEDIA_WALLET_CONFIRMATION_TIMEOUT_MS=5*60*1000;
+
+function isSprintpediaQrisEligible(serviceAmount){
+  return isValidBuatQrisAmount(serviceAmount);
+}
 
 function calculateOrderPrice(service,quantity,{transactionCost=0}={}){
   const supplierPrice=Number(service?.supplier_price??service?.price);
@@ -67,6 +71,22 @@ function calculateOrderPrice(service,quantity,{transactionCost=0}={}){
     netProfit:markup,
     rounding:'ceil-rupiah'
   };
+}
+
+async function assertSupplierCatalogFresh(catalog=defaultCatalogRepository,{now=Date.now(),
+  intervalMinutes=loadEnv().SPRINTPEDIA_SYNC_INTERVAL_MINUTES}={}){
+  if(typeof catalog?.getSyncState!=='function'){
+    throw providerError('SPRINTPEDIA_CATALOG_UNVERIFIED','Katalog harga Sprintpedia belum dapat diverifikasi. Coba lagi setelah sinkronisasi berhasil.',503);
+  }
+  const state=await catalog.getSyncState();
+  const lastSyncedAt=Date.parse(state?.last_synced_at||'');
+  const nextSyncAt=Date.parse(state?.next_sync_at||'');
+  const maxAgeMinutes=Math.max(60,Math.min(10080,Number(intervalMinutes)||360));
+  if(!Number.isFinite(lastSyncedAt)||lastSyncedAt>now||now-lastSyncedAt>maxAgeMinutes*60_000||
+    !Number.isFinite(nextSyncAt)||nextSyncAt<=now||state?.last_error_code){
+    throw providerError('SPRINTPEDIA_CATALOG_STALE','Harga SprintPedia sedang diperbarui karena katalog provider belum terverifikasi. Pesanan belum dibuat atau ditagih; coba lagi setelah sinkronisasi berhasil.',503);
+  }
+  return state;
 }
 
 function getSprintpediaPriceQuote(service,quantity){
@@ -189,6 +209,7 @@ function createSprintpediaPurchaseService(dependencies={}){
       throw orderError('SPRINTPEDIA_CHECKOUT_INVALID','Data checkout Sprintpedia tidak valid.');
     }
     assertPurchaseEnabled(method);
+    await assertSupplierCatalogFresh(catalog,{intervalMinutes:env.SPRINTPEDIA_SYNC_INTERVAL_MINUTES});
     const service=await catalog.findOrderableService(String(input.serviceId||''));
     if(!service||service.is_orderable!==true||service.source_active!==true||service.variant_active!==true||
       service.product_active!==true||service.category_active!==true||service.platform_active!==true){
@@ -200,9 +221,12 @@ function createSprintpediaPurchaseService(dependencies={}){
     },input);
     const baseQuote=calculateOrderPrice(service,parameters.quantity);
     if(method==='GATEWAY'&&String(env.PAYMENT_PROVIDER||'').toLowerCase()==='buatqris'&&
-      !isValidBuatQrisAmount(baseQuote.customerTotal)){
+      !isSprintpediaQrisEligible(baseQuote.customerTotal)){
+      const amountMessage=baseQuote.customerTotal>BUATQRIS_MAXIMUM_AMOUNT
+        ?'Maksimum transaksi QRIS adalah Rp1.000.000. Pilih Wallet atau kurangi quantity layanan.'
+        :'Nominal layanan QRIS minimum adalah Rp1.000. Pilih Wallet atau tingkatkan quantity layanan.';
       throw orderError('BUATQRIS_INVALID_AMOUNT',
-        'Nominal QRIS minimum Rp1.000. Pilih Wallet atau tingkatkan quantity layanan.',400);
+        amountMessage,400);
     }
     const expectedPreTransactionTotal=Number(input.expectedPreTransactionTotal);
     if(!Number.isSafeInteger(expectedPreTransactionTotal)||expectedPreTransactionTotal!==baseQuote.preTransactionTotal){
@@ -315,21 +339,21 @@ async function fulfillPaidSupplierOrder({orderId,repository,provider}={}){
       if(typeof repository.reserveSupplierCapital==='function'){
         const reservation=await repository.reserveSupplierCapital({orderId,requiredAmount:claim.supplierCostRequired,observedBalance});
         if(!reservation?.reserved){
-          await repository.markSupplierPendingBalance({orderId,errorCode:'SPRINTPEDIA_INTERNAL_CAPITAL_RESERVED'});
+          await repository.markSupplierPendingBalance({orderId,errorCode:'SPRINTPEDIA_INTERNAL_CAPITAL_RESERVED',confirmedShortage:true});
           return {submitted:false,state:'pending_balance',available:reservation?.available};
         }
         observedBalance=await verifySupplierBalance(provider,claim.supplierCostRequired);
         if(typeof repository.supplierReservationsCoveredByBalance==='function'&&
           !(await repository.supplierReservationsCoveredByBalance({observedBalance}))){
-          await repository.markSupplierPendingBalance({orderId,errorCode:'SPRINTPEDIA_EXTERNAL_BALANCE_MISMATCH'});
+          await repository.markSupplierPendingBalance({orderId,errorCode:'SPRINTPEDIA_EXTERNAL_BALANCE_MISMATCH',confirmedShortage:true});
           return {submitted:false,state:'pending_balance'};
         }
       }
     }catch(error){
       if(typeof repository.markSupplierPendingBalance==='function'){
-        const code=['SPRINTPEDIA_PROVIDER_BALANCE_INSUFFICIENT','SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED'].includes(error?.code)
-          ?error.code:'SPRINTPEDIA_CAPITAL_RESERVATION_UNAVAILABLE';
-        await repository.markSupplierPendingBalance({orderId,errorCode:code});
+        const insufficient=error?.code==='SPRINTPEDIA_PROVIDER_BALANCE_INSUFFICIENT';
+        const code=insufficient?error.code:'SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED';
+        await repository.markSupplierPendingBalance({orderId,errorCode:code,confirmedShortage:insufficient});
         return {submitted:false,state:'pending_balance'};
       }
       await repository.markSubmissionUnknown({orderId,errorCode:'SPRINTPEDIA_CAPITAL_RESERVATION_UNAVAILABLE'});
@@ -527,6 +551,7 @@ async function getSupplierOrderForUser({orderId,userId,repository=defaultReposit
     service_name_snapshot:row.service_name_snapshot,
     provider_type_snapshot:row.provider_type_snapshot,
     quantity:Number(row.quantity),submission_state:row.submission_state,
+    supplier_order_id:row.supplier_order_id===null||row.supplier_order_id===undefined?null:String(row.supplier_order_id),
     supplier_status:row.supplier_status,provider_status:row.provider_status,
     target,custom_comments:customComments||null,custom_link:customLink||null,
     supplier_cost_snapshot:row.supplier_cost_snapshot===null||row.supplier_cost_snapshot===undefined?null:Number(row.supplier_cost_snapshot),
@@ -539,4 +564,4 @@ async function getSupplierOrderForUser({orderId,userId,repository=defaultReposit
   };
 }
 
-module.exports={SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice,getSprintpediaPriceQuote,validateOrderInput,getSprintpediaCheckoutReadiness,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidSupplierOrders,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser};
+module.exports={SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice,getSprintpediaPriceQuote,isSprintpediaQrisEligible,assertSupplierCatalogFresh,validateOrderInput,getSprintpediaCheckoutReadiness,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidSupplierOrders,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser};

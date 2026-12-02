@@ -234,7 +234,7 @@
       </div>
       <nav class="store-sprintpedia-platform-grid" aria-label="Pilih platform SSM Panel">
         <% sprintpediaCatalog.forEach(platform=>{ %>
-          <a class="product-card provider-product-card store-sprintpedia-platform-card" href="/store/sprintpedia/<%= encodeURIComponent(platform.category_key) %>" aria-label="Pilih layanan <%= platform.name %>">
+          <a class="product-card provider-product-card store-sprintpedia-platform-card" href="/store/ssm-panel-<%= encodeURIComponent(String(platform.category_key).replace(/^sprintpedia-platform-/,'')) %>" aria-label="Pilih layanan <%= platform.name %>">
             <span class="product-thumb-wrap store-sprintpedia-platform-thumb" aria-hidden="true">
               <span class="store-sprintpedia-platform-icon"><%- include('../partials/sprintpedia-platform-image',{platformKey:platform.category_key,fallbackIcon:platform.icon_key,imageClass:'product-thumb',imageDirectory:'square'}) %></span>
             </span>

@@ -30,10 +30,18 @@ const paymentServiceFee = isBuatQris
     <span>Penyedia pembayaran</span>
     <b>JYYR-STORE</b>
   </div>
-  <div class="summary-row">
-    <span>Nominal Produk</span>
-    <b><%= formatIDR(payment.amount) %></b>
-  </div>
+  <% if(typeof hideProductAmount==='undefined'||!hideProductAmount){ %>
+    <div class="summary-row">
+      <span>Nominal Produk</span>
+      <b><%= formatIDR(payment.amount) %></b>
+    </div>
+  <% } %>
+  <% if(typeof paymentMethodLabel==='string'&&paymentMethodLabel){ %>
+    <div class="summary-row">
+      <span>Metode pembayaran</span>
+      <b><%= paymentMethodLabel %></b>
+    </div>
+  <% } %>
   <div class="summary-row">
     <span>Nominal Transaksi</span>
     <b><%= formatIDR(paymentTotalAmount) %></b>

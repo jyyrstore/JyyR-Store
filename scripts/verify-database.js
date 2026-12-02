@@ -41,7 +41,11 @@ const REQUIRED_TABLES=[
 ];
 const REQUIRED_COLUMNS=[
   ['sprintpedia_catalog','supplier_price_unit'],
-  ['sprintpedia_orders','supplier_price_unit_snapshot']
+  ['sprintpedia_orders','supplier_price_unit_snapshot'],
+  ['sprintpedia_supplier_capital_state','last_profile_sync_at'],
+  ['sprintpedia_supplier_capital_state','last_profile_sync_attempted_at'],
+  ['sprintpedia_supplier_capital_state','profile_sync_lease_token'],
+  ['sprintpedia_supplier_capital_state','profile_sync_lease_expires_at']
 ];
 
 async function verifyDatabase(){

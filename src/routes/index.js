@@ -127,6 +127,7 @@ const pageRouter=express.Router();
 pageRouter.get('/',asyncHandler(page.home));
 pageRouter.get('/store',asyncHandler(page.store));
 pageRouter.get('/store/dwigital/:type/:productId',asyncHandler(page.dwigitalProductDetail));
+pageRouter.get('/store/ssm-panel-:platformSlug',asyncHandler(page.sprintpediaProductDetail));
 pageRouter.get('/store/sprintpedia/:categoryKey',asyncHandler(page.sprintpediaProductDetail));
 pageRouter.get('/product/:slug',asyncHandler(page.productDetail));
 pageRouter.get('/search',asyncHandler(page.search));
@@ -553,31 +554,31 @@ apiRouter.get('/search',asyncHandler(api.contentController.search));
 
 const ownerApi=express.Router(); ownerApi.use(requireAuth,requireOwner);
 ownerApi.get('/sprintpedia/financial',asyncHandler(api.ownerController.sprintpediaFinancial));
-ownerApi.post('/sprintpedia/topups/prepare',sensitiveRateLimit,validate(z.object({
+ownerApi.post('/sprintpedia/topups/prepare',sensitiveRateLimit(),validate(z.object({
   expectedAmount:z.coerce.number().int().positive().max(1000000000000),
   idempotencyKey:z.string().regex(/^[a-zA-Z0-9_-]{8,160}$/)
 })),asyncHandler(api.ownerController.sprintpediaTopUpPrepare));
-ownerApi.post('/sprintpedia/topups/:id/confirm',sensitiveRateLimit,validate(z.object({
+ownerApi.post('/sprintpedia/topups/:id/confirm',sensitiveRateLimit(),validate(z.object({
   reportedAmount:z.coerce.number().int().positive().max(1000000000000),
   providerReference:z.string().trim().min(3).max(200),
   evidenceReference:z.string().trim().min(3).max(500),
   ownerAttestedNoOtherBalanceActivity:zBool
 })),asyncHandler(api.ownerController.sprintpediaTopUpConfirm));
-ownerApi.post('/sprintpedia/balance/reconcile',sensitiveRateLimit,validate(z.object({
+ownerApi.post('/sprintpedia/balance/reconcile',sensitiveRateLimit(),validate(z.object({
   evidenceReference:z.string().trim().min(3).max(500),
   ownerAttestedNoOtherBalanceActivity:zBool
 })),asyncHandler(api.ownerController.sprintpediaBalanceReconcile));
-ownerApi.post('/sprintpedia/orders/:id/supplier-debit',sensitiveRateLimit,validate(z.object({
+ownerApi.post('/sprintpedia/orders/:id/supplier-debit',sensitiveRateLimit(),validate(z.object({
   verifiedSupplierDebit:z.coerce.number().int().positive().max(1000000000000),
   evidenceReference:z.string().trim().min(3).max(500),
   ownerAttestedNoOtherBalanceActivity:zBool
 })),asyncHandler(api.ownerController.sprintpediaSupplierDebitReconcile));
-ownerApi.post('/sprintpedia/orders/:id/unknown-reconcile',sensitiveRateLimit,validate(z.object({
+ownerApi.post('/sprintpedia/orders/:id/unknown-reconcile',sensitiveRateLimit(),validate(z.object({
   supplierOrderId:z.string().regex(/^\d{1,32}$/),
   evidenceReference:z.string().trim().min(3).max(500),
   ownerAttestedOrderMatch:zBool
 })),asyncHandler(api.ownerController.sprintpediaUnknownReconcile));
-ownerApi.post('/sprintpedia/orders/:id/reconcile',sensitiveRateLimit,validate(z.object({
+ownerApi.post('/sprintpedia/orders/:id/reconcile',sensitiveRateLimit(),validate(z.object({
   confirmedTransactionId:z.string().trim().min(3).max(200),
   verifiedMerchantCredit:z.coerce.number().int().nonnegative().max(1000000000000),
   settlementEvidenceReference:z.string().trim().min(3).max(500),

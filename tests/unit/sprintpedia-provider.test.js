@@ -24,6 +24,16 @@ test('uses only the configured POST encoding and does not return credentials',as
   assert.equal(JSON.stringify(result).includes('private'),false);
 });
 
+
+test('accepts the documented top-level profile balance and rejects incomplete profile contracts',async()=>{
+  const client=createSprintpediaClient({secretKey:'s',apiKey:'a',contentType:'application/json',
+    fetchImpl:async()=>({ok:true,status:200,json:async()=>({status:true,username:'jyyrs26',Balance:10900.41})})});
+  assert.deepEqual(await client.getProfile(),{username:'jyyrs26',full_name:null,balance:10900.41});
+  const invalid=createSprintpediaClient({secretKey:'s',apiKey:'a',contentType:'application/json',
+    fetchImpl:async()=>({ok:true,status:200,json:async()=>({status:true,username:'jyyrs26'})})});
+  await assert.rejects(invalid.getProfile(),{code:'SPRINTPEDIA_INVALID_RESPONSE'});
+});
+
 test('encodes Sprintpedia form bodies only when that format is selected',async()=>{
   let request;
   const client=createSprintpediaClient({

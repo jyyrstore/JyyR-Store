@@ -39,9 +39,21 @@ async function sprintpediaWalletTimeouts(req,res){
   const repository=require('../repositories/sprintpedia-orders.repository');
   const staleRecovery=await require('../services/sprintpedia/order.service')
     .recoverStaleSupplierSubmissions({repository,limit:25});
-  const refund=await repository.refundUnconfirmedWalletOrders({limit:100});
+  const env=loadEnv();
+  let reconciliation={state:'provider_not_configured'};
+  if(env.SPRINTPEDIA_SECRET_KEY&&env.SPRINTPEDIA_API_KEY&&env.SPRINTPEDIA_REQUEST_CONTENT_TYPE){
+    const provider=require('../services/sprintpedia/sprintpedia.service').createSprintpediaClient({
+      secretKey:env.SPRINTPEDIA_SECRET_KEY,apiKey:env.SPRINTPEDIA_API_KEY,
+      contentType:env.SPRINTPEDIA_REQUEST_CONTENT_TYPE,
+      orderRequestVerified:env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED,
+      orderChargeVerified:env.SPRINTPEDIA_ORDER_CHARGE_VERIFIED,
+      orderSubmissionEnabled:env.SPRINTPEDIA_ORDER_SUBMISSION_ENABLED
+    });
+    reconciliation=await require('../services/sprintpedia/order.service')
+      .reconcilePaidPendingBalanceOrders({repository,provider,limit:25});
+  }
   return res.json({success:true,sprintpediaStaleRecovery:staleRecovery,
-    sprintpediaWalletTimeoutRefund:refund,requestId:req.id});
+    sprintpediaPendingBalance:reconciliation,requestId:req.id});
 }
 
 async function sprintpediaBalanceSync(req,res){
@@ -469,18 +481,8 @@ async function expire(req, res) {
   }
 
   let sprintpediaOrders={scanned:0,updated:0,unknown:0,errors:0,
-    walletTimeoutRefund:{scanned:0,refunded:0,skipped:0},
     staleRecovery:{scanned:0,ambiguous:0,requeuedBeforeSubmission:0},
     submission:{scanned:0,submitted:0,deferred:0}};
-  try{
-    sprintpediaOrders.walletTimeoutRefund=await require('../repositories/sprintpedia-orders.repository')
-      .refundUnconfirmedWalletOrders({limit:100});
-  }catch(error){
-    sprintpediaOrders.errors++;
-    log('warn','sprintpedia_wallet_timeout_refund_failed',{
-      code:String(error?.code||'SPRINTPEDIA_WALLET_TIMEOUT_REFUND_FAILED').slice(0,96)
-    });
-  }
   try{
     const env=loadEnv();
     if(env.SPRINTPEDIA_SECRET_KEY&&env.SPRINTPEDIA_API_KEY&&env.SPRINTPEDIA_REQUEST_CONTENT_TYPE){
@@ -498,8 +500,7 @@ async function expire(req, res) {
       const stages={
         staleRecovery:()=>orderService.recoverStaleSupplierSubmissions({repository,limit:25}),
         statuses:()=>orderService.pollSupplierStatuses({repository,provider,limit:100}),
-        submission:()=>orderService.reconcilePaidSupplierOrders({repository,provider,limit:25}),
-        pendingBalance:()=>orderService.reconcilePaidPendingBalanceOrders({repository,provider,limit:25})
+        submission:()=>orderService.reconcilePaidSupplierOrders({repository,provider,limit:25})
       };
       for(const [stage,run] of Object.entries(stages)){
         try{

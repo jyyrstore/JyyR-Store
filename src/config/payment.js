@@ -1,7 +1,8 @@
 const crypto=require('crypto');
 const BUATQRIS_MINIMUM_AMOUNT=1000;
+const BUATQRIS_MAXIMUM_AMOUNT=1_000_000;
 function isValidBuatQrisAmount(amount){
-  return Number.isSafeInteger(amount)&&amount>=BUATQRIS_MINIMUM_AMOUNT;
+  return Number.isSafeInteger(amount)&&amount>=BUATQRIS_MINIMUM_AMOUNT&&amount<=BUATQRIS_MAXIMUM_AMOUNT;
 }
 
 let provider;
@@ -423,7 +424,9 @@ class BuatQrisProvider {
     const requestedAmount = Math.round(Number(amount));
     if (!isValidBuatQrisAmount(requestedAmount)) {
       throw Object.assign(
-        new Error('Nominal pembayaran BuatQris minimum adalah Rp1.000.'),
+        new Error(requestedAmount>BUATQRIS_MAXIMUM_AMOUNT
+          ?'Maksimum transaksi BuatQris adalah Rp1.000.000.'
+          :'Nominal pembayaran BuatQris minimum adalah Rp1.000.'),
         {status:400, code:'BUATQRIS_INVALID_AMOUNT', expose:true}
       );
     }
@@ -831,5 +834,6 @@ module.exports = {
   qrisMethodConflictsWithTestMode,
   getBuatQrisReadiness,
   BUATQRIS_MINIMUM_AMOUNT,
+  BUATQRIS_MAXIMUM_AMOUNT,
   isValidBuatQrisAmount
 };

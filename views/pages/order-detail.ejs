@@ -128,30 +128,30 @@
           <span class="payment-title-divider" aria-hidden="true"></span>
         </div>
         <div class="order-detail-table-summary">
-          <div class="summary-row order-detail-table-row"><span>Nomor pesanan</span><b># <%= sprintpediaOrder.order_number %></b></div>
+          <div class="summary-row order-detail-table-row"><span>Produk</span><b><%= sprintpediaOrder.product_name_snapshot %></b></div>
           <div class="summary-row order-detail-table-row"><span>Layanan</span><b><%= sprintpediaOrder.service_name_snapshot %></b></div>
           <div class="summary-row order-detail-table-row"><span>Target</span><b><%= sprintpediaOrder.target %></b></div>
           <div class="summary-row order-detail-table-row"><span>Quantity</span><b><%= sprintpediaOrder.quantity %></b></div>
           <% if(sprintpediaOrder.supplier_cost_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Harga Layanan</span><b><%= formatIDR(sprintpediaOrder.supplier_cost_snapshot) %></b></div><% } %>
-          <% if(sprintpediaOrder.markup_percent_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Pendapatan Toko (<%= sprintpediaOrder.markup_percent_snapshot %>%)</span><b><%= formatIDR(sprintpediaOrder.markup_amount_snapshot) %></b></div><% } %>
-          <% if(sprintpediaOrder.pre_transaction_total_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Harga Jual</span><b><%= formatIDR(sprintpediaOrder.pre_transaction_total_snapshot) %></b></div><div class="summary-row order-detail-table-row"><span>Biaya Transaksi</span><b><%= formatIDR(sprintpediaOrder.transaction_cost_snapshot) %></b></div><% } %>
-          <% if(sprintpediaOrder.submission_state==='pending_balance'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Sudah dibayar — menunggu saldo Sprintpedia</b></div><% } %>
+          <% if(sprintpediaOrder.submission_state==='pending_balance'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Menunggu saldo provider tersedia atau terverifikasi.</b></div><% } %>
+          <% if(sprintpediaOrder.order_status==='REFUNDED'){ %><div class="summary-row order-detail-table-row"><span>Informasi refund</span><b>Pesanan dibatalkan karena saldo provider belum mencukupi. Seluruh pembayaran telah dikembalikan ke saldo akun Anda.</b></div><% } %>
           <% if(sprintpediaOrder.submission_state==='unknown'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Sudah dibayar — sedang direkonsiliasi dengan Sprintpedia</b></div><% } %>
+          <div class="summary-row order-detail-table-row"><span>Order ID provider</span><b><%= sprintpediaOrder.supplier_order_id || 'Belum tersedia' %></b></div>
           <div class="summary-row order-detail-table-row"><span>Status supplier</span><b><%= labelStatus(sprintpediaOrder.supplier_status) %></b></div>
-          <div class="summary-row order-detail-table-row"><span>Total</span><b><%= formatIDR(order.total) %></b></div>
-          <div class="summary-row order-detail-table-row"><span>Dibuat</span><b><%= formatDate(order.created_at) %></b></div>
         </div>
         <% if(sprintpediaOrder.custom_comments){ %><div class="section"><h3>Komentar</h3><pre class="content-text"><%= sprintpediaOrder.custom_comments %></pre></div><% } %>
         <% if(payment&&String(payment.status||'').toUpperCase()==='PENDING'){ %><a class="button button-primary button-block" href="/payment/<%= payment.public_id||payment.id %>">Lanjutkan pembayaran</a><% } %>
       </div>
-      <% if(paymentDetailsMarkup){ %><div class="payment-details-shell"><%- paymentDetailsMarkup %></div><% } %>
+      <% if(payment){ %>
+        <div class="payment-details-shell"><%- include('../partials/payment-details', {
+          payment,
+          heading:'Rincian Pembayaran',
+          orderNumber:sprintpediaOrder.order_number,
+          hideProductAmount:true,
+          paymentMethodLabel:String(order.payment_method||'').toUpperCase()==='BALANCE' ? 'Saldo Wallet JYYR' : 'BuatQris'
+        }) %></div>
+      <% } %>
     </div>
-    <aside class="summary-card">
-      <div class="eyebrow">Ringkasan pembayaran</div>
-      <div class="summary-row"><span>Produk</span><strong><%= sprintpediaOrder.product_name_snapshot %></strong></div>
-      <div class="summary-row"><span>Total</span><strong><%= formatIDR(order.total) %></strong></div>
-      <div class="summary-row"><span>Metode pembayaran</span><strong><%= String(order.payment_method||'').toUpperCase()==='BALANCE' ? 'Saldo Wallet JYYR' : 'BuatQris' %></strong></div>
-    </aside>
   </div>
 </section>
 <% } else { %>

@@ -707,7 +707,7 @@ test('Dwigital order detail uses owner-scoped decrypted supplier result',()=>{
 
   const handler=controller.slice(start,end);
   const serviceCall=handler.indexOf('getOrderForUser');
-  const paymentGate=handler.indexOf("if(!['PAID','PROCESSING','COMPLETED']");
+  const paymentGate=handler.indexOf("if(!['PAID','PROCESSING','COMPLETED','REFUNDED']");
 
   assert.ok(serviceCall>=0&&paymentGate>serviceCall);
   assert.match(handler,/dwigitalOrder/);

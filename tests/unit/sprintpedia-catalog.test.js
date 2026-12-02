@@ -195,8 +195,15 @@ test('Sprintpedia detail shows per-thousand rate and a quantity quote, not a fix
   const store=require('node:fs').readFileSync('views/pages/store.ejs','utf8');
   const owner=require('node:fs').readFileSync('views/owner/provider-products-sprintpedia.ejs','utf8');
   const client=require('node:fs').readFileSync('public/js/pages.js','utf8');
+  const routes=require('node:fs').readFileSync('src/routes/index.js','utf8');
+  const controller=require('node:fs').readFileSync('src/controllers/page.controller.js','utf8');
   assert.match(store,/store-sprintpedia-platform-grid/);
   assert.match(store,/platform\.category_key/);
+  assert.match(store,/href="\/store\/ssm-panel-/);
+  assert.match(detail,/href="\/store\/ssm-panel-/);
+  assert.match(routes,/pageRouter\.get\('\/store\/ssm-panel-:platformSlug'/);
+  assert.match(routes,/pageRouter\.get\('\/store\/sprintpedia\/:categoryKey'/);
+  assert.match(controller,/res\.redirect\(301,`\/store\/ssm-panel-/);
   assert.doesNotMatch(store,/sprintpediaCatalog\.forEach\(platform=>\{\s*<section/);
   assert.match(detail,/data-sprintpedia-group/);
   assert.match(detail,/data-sprintpedia-service/);
@@ -211,7 +218,8 @@ test('Sprintpedia detail shows per-thousand rate and a quantity quote, not a fix
   assert.match(detail,/data-sprintpedia-payment-status/);
   assert.match(client,/initializeSprintpediaOrderForm/);
   assert.match(client,/walletBalance>=amount/);
-  assert.match(client,/amount>=buatqrisMinimum/);
+  assert.match(client,/amount>=buatqrisMinimum&&amount<=buatqrisMaximum/);
+  assert.match(detail,/initialAmount>=sprintpediaPlatform\.buatqris_minimum_amount&&initialAmount<=sprintpediaPlatform\.buatqris_maximum_amount/);
   assert.match(client,/if\(!selectedPayment\|\|selectedPayment\.disabled\)/);
   assert.match(client,/if\(hasQuote&&!walletAvailable&&walletPayment\.checked\)walletPayment\.checked=false/);
   assert.match(client,/if\(hasQuote&&!qrisAvailable&&qrisPayment\.checked\)qrisPayment\.checked=false/);

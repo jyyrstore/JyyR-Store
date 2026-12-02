@@ -158,13 +158,15 @@ async function store(req,res,next){
 async function sprintpediaProductDetail(req,res,next){
   try{
     const {SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice}=require('../services/sprintpedia/order.service');
-    const {BUATQRIS_MINIMUM_AMOUNT}=require('../config/payment');
+    const {BUATQRIS_MINIMUM_AMOUNT,BUATQRIS_MAXIMUM_AMOUNT}=require('../config/payment');
     const {
       sortSprintpediaDisplayGroups,
       sortSprintpediaServicesByPrice,
       formatSprintpediaServiceLabel
     }=require('../services/sprintpedia/catalog.service');
-    const key=String(req.params.categoryKey||'');
+    const legacyCategoryKey=typeof req.params.categoryKey==='string';
+    const requestedKey=String(req.params.platformSlug??req.params.categoryKey??'');
+    const key=legacyCategoryKey?requestedKey:`sprintpedia-platform-${requestedKey}`;
     const repository=require('../repositories/sprintpedia-catalog.repository');
     const env=loadEnv();
     const platformCategories=await repository.listPlatformCategories({includeInactive:false});
@@ -172,11 +174,18 @@ async function sprintpediaProductDetail(req,res,next){
     if(!platform){
       const product=await repository.findOwnerProduct(key);
       if(product?.is_active&&product.category_active&&product.platform_active&&product.platform_category_key){
+        const platformSlug=String(product.platform_category_key).replace(/^sprintpedia-platform-/,'');
         const query=`?group=${encodeURIComponent(key)}`;
-        return res.redirect(302,`/store/sprintpedia/${encodeURIComponent(product.platform_category_key)}${query}`);
+        return res.redirect(301,`/store/ssm-panel-${encodeURIComponent(platformSlug)}${query}`);
       }
       const error=new Error('Produk SSM Panel tidak ditemukan.');
       error.status=404;error.expose=true;throw error;
+    }
+    if(legacyCategoryKey){
+      const platformSlug=String(platform.category_key).replace(/^sprintpedia-platform-/,'');
+      const queryIndex=String(req.originalUrl||'').indexOf('?');
+      const query=queryIndex>=0?String(req.originalUrl).slice(queryIndex):'';
+      return res.redirect(301,`/store/ssm-panel-${encodeURIComponent(platformSlug)}${query}`);
     }
     const orderabilityEnabled=env.SPRINTPEDIA_ORDERABILITY_ENABLED===true;
     const {getSprintpediaCheckoutReadiness}=require('../services/sprintpedia/order.service');
@@ -231,6 +240,7 @@ async function sprintpediaProductDetail(req,res,next){
         checkout_prerequisites:checkoutPrerequisites,
         buatqris_available:buatQrisAvailable,
         buatqris_minimum_amount:BUATQRIS_MINIMUM_AMOUNT,
+        buatqris_maximum_amount:BUATQRIS_MAXIMUM_AMOUNT,
         wallet_balance:Number.isSafeInteger(walletBalance)&&walletBalance>=0?walletBalance:null,
         wallet_ready:Boolean(req.user?.id&&checkoutPrerequisites&&Number.isSafeInteger(walletBalance)&&walletBalance>=0),
         checkout_readiness:readiness
@@ -859,7 +869,7 @@ async function orderDetail(req,res,next){
       }));
     }
 
-    if(!['PAID','PROCESSING','COMPLETED'].includes(
+    if(!['PAID','PROCESSING','COMPLETED','REFUNDED'].includes(
       String(order.status||'').trim().toUpperCase()
     )){
       return res.redirect('/orders?notice=order-payment-required');
@@ -1817,7 +1827,7 @@ function ownerPage(section){
 
       else if(section==='services'){ data.items=await services.list(false); }
       else if(section==='sprintpedia-finance'){
-        data.sprintpediaFinancial=await require('../repositories/sprintpedia-financial.repository').listOwnerFinancialData();
+        data.sprintpediaFinancial=await require('../repositories/sprintpedia-financial.repository').listOwnerFinancialSummary();
         const {getSprintpediaCheckoutReadiness}=require('../services/sprintpedia/order.service');
         data.sprintpediaCheckoutReadiness=getSprintpediaCheckoutReadiness(loadEnv());
       }

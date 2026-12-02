@@ -353,9 +353,10 @@ test('order detail orders content, Produk Digital, and payment cards', () => {
     'Urutan kartu harus konten, Produk Digital, lalu Rincian Pembayaran.'
   );
   assert.ok(
-    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('ORDER SUCCEED ✓') &&
-    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('Terima kasih atas kepercayaanmu. Semoga produk yang kamu beli bermanfaat dan memberikan pengalaman terbaik.'),
-    'Greeting pembeli harus menggunakan teks yang ditentukan.'
+    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('ORDER <%= labelStatus(currentOrderStatus).toUpperCase() %> ✓') &&
+    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('labelStatus(currentOrderStatus)') &&
+    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('Status pesanan diperbarui mengikuti proses pesanan Anda.'),
+    'Order detail harus menampilkan status order yang dinamis.'
   );
 
   const registeredIcons = require('../../src/utils/icons').icons;

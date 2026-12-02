@@ -486,10 +486,11 @@ const sprintpediaOrderController={
    if(!/^\d{1,24}$/.test(serviceId)||!Number.isSafeInteger(quantity)||quantity<1){
      throw Object.assign(new Error('Parameter harga Sprintpedia tidak valid.'),{status:400,code:'SPRINTPEDIA_PRICE_INPUT_INVALID',expose:true});
    }
-   const service=await require('../repositories/sprintpedia-catalog.repository')
-     .findVisibleService(serviceId);
-   const quote=require('../services/sprintpedia/order.service')
-     .getSprintpediaPriceQuote(service,quantity);
+   const catalog=require('../repositories/sprintpedia-catalog.repository');
+   const orderService=require('../services/sprintpedia/order.service');
+   await orderService.assertSupplierCatalogFresh(catalog);
+   const service=await catalog.findVisibleService(serviceId);
+   const quote=orderService.getSprintpediaPriceQuote(service,quantity);
    return ok(res,quote);
  },
  create:async(req,res)=>{

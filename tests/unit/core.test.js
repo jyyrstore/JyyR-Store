@@ -126,7 +126,7 @@ test('webhook parser never uses payment reference as event ID fallback',()=>{
 
 
 // BEGIN JYYR BUATQRIS TESTS
-test('BuatQris rejects sub-minimum amount before sending a provider request',async()=>{
+test('BuatQris rejects amounts above maximum or below minimum before sending a request',async()=>{
   const {BuatQrisProvider}=require('../../src/config/payment');
   const originalFetch=global.fetch;
   let requests=0;
@@ -138,6 +138,9 @@ test('BuatQris rejects sub-minimum amount before sending a provider request',asy
       BUATQRIS_FEE_BY:'buyer'
     });
     await assert.rejects(provider.createPayment({amount:999,testMode:true}),{
+      code:'BUATQRIS_INVALID_AMOUNT',status:400
+    });
+    await assert.rejects(provider.createPayment({amount:1000001,testMode:true}),{
       code:'BUATQRIS_INVALID_AMOUNT',status:400
     });
     assert.equal(requests,0);

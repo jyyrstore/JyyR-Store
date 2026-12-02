@@ -103,12 +103,17 @@ function createSprintpediaClient(options={}){
   return Object.freeze({
     async getProfile(){
       const result=await post('profile');
-      const data=result.data;
-      if(!data||typeof data!=='object'||Array.isArray(data)||
-        typeof data.username!=='string'||!Number.isFinite(Number(data.balance))||Number(data.balance)<0){
+      const data=result.data&&typeof result.data==='object'&&!Array.isArray(result.data)
+        ?result.data:result;
+      const username=data.username;
+      const balance=data.Balance??data.balance;
+      if(typeof username!=='string'||!username.trim()||
+        balance===null||balance===undefined||String(balance).trim()===''||
+        !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(String(balance))||
+        !Number.isFinite(Number(balance))||Number(balance)<0){
         throw providerError('SPRINTPEDIA_INVALID_RESPONSE','Data profil Sprintpedia tidak valid.');
       }
-      return {username:data.username,full_name:typeof data.full_name==='string'?data.full_name:null,balance:Number(data.balance)};
+      return {username:username.trim(),full_name:typeof data.full_name==='string'?data.full_name:null,balance:Number(balance)};
     },
     async listServices(){
       const result=await post('services');

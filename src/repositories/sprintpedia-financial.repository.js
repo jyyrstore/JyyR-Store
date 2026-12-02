@@ -75,7 +75,7 @@ async function confirmManualTopUp({id,reportedAmount,balanceAfter,providerRefere
       );
     }else{
       await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,
          latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[after]
       );
     }
@@ -86,7 +86,7 @@ async function confirmManualTopUp({id,reportedAmount,balanceAfter,providerRefere
 async function listOwnerFinancialData(){
   const [capital,pendingOrders,profit,capitalState]=await Promise.all([
     query(`select * from sprintpedia_supplier_capital_events order by created_at desc limit 50`),
-    query(`select s.order_id,o.order_number,o.status order_status,s.payment_verified_at,s.supplier_cost_snapshot,s.margin_snapshot,s.submission_state,s.supplier_order_id,s.supplier_status,
+    query(`select s.order_id,o.order_number,o.status order_status,s.payment_verified_at,s.supplier_cost_snapshot,s.supplier_charge_raw,s.margin_snapshot,s.submission_state,s.supplier_order_id,s.supplier_status,
        p.reference payment_reference,p.amount payment_amount,
        p.raw_reference->'settlement'->>'total_amount' payment_total_amount,
        p.raw_reference->'settlement'->>'admin_fee' payment_admin_fee,
@@ -98,9 +98,17 @@ async function listOwnerFinancialData(){
       left join sprintpedia_supplier_reservations r on r.order_id=s.order_id
       where o.status in ('PAID','PROCESSING','PARTIAL','COMPLETED','REFUNDED') order by s.payment_verified_at desc nulls last limit 50`),
     query('select * from sprintpedia_profit_ledger order by updated_at desc limit 50'),
-    query('select reconciliation_status,last_reconciled_balance,last_reconciled_at from sprintpedia_supplier_capital_state where id=1')
+    query('select reconciliation_status,last_reconciled_balance,latest_unconfirmed_balance,last_reconciled_at,last_profile_sync_at from sprintpedia_supplier_capital_state where id=1')
   ]);
   return {capitalEvents:capital.rows,pendingOrders:pendingOrders.rows,profitLedger:profit.rows,capitalState:capitalState.rows[0]||null};
+}
+
+async function listOwnerFinancialSummary(){
+  const [profit,capitalState]=await Promise.all([
+    query('select * from sprintpedia_profit_ledger order by updated_at desc limit 50'),
+    query('select reconciliation_status,last_reconciled_balance,latest_unconfirmed_balance,last_reconciled_at,last_profile_sync_at from sprintpedia_supplier_capital_state where id=1')
+  ]);
+  return {profitLedger:profit.rows,capitalState:capitalState.rows[0]||null};
 }
 
 async function recordOwnerProfitReconciliation({orderId,actorUserId,verifiedMerchantCredit,settlementEvidenceReference,
@@ -217,7 +225,7 @@ async function reserveSupplierCapital({orderId,requiredAmount,observedBalance}={
     const state=(await client.query('select * from sprintpedia_supplier_capital_state where id=1 for update')).rows[0];
     if(!state||state.reconciliation_status!=='READY'||Number(state.last_reconciled_balance)!==observedBalance){
       if(state&&state.reconciliation_status==='READY')await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,
          latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalance]
       );
       return {reserved:false,available:0,reconciliationRequired:true};
@@ -273,7 +281,7 @@ async function supplierReservationsCoveredByBalance({observedBalance}={}){
     if(!state||state.reconciliation_status!=='READY'||Number(state.last_reconciled_balance)!==observedBalance||
       observedBalance<reservations){
       if(state&&state.reconciliation_status==='READY')await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalance]
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalance]
       );
       return false;
     }
@@ -335,7 +343,7 @@ async function reconcileSupplierDebit({orderId,actorUserId,verifiedSupplierDebit
     if(reservation.observed_balance_before===null||!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||
       before-after!==verifiedSupplierDebit||observedBalanceNow!==after){
       await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,
          latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalanceNow]
       );
       await audit(orderId,actorUserId,'SPRINTPEDIA_DEBIT_BALANCE_MISMATCH',
@@ -398,7 +406,7 @@ async function attachVerifiedUnknownSupplierOrder({orderId,actorUserId,supplierO
     );
     if(!reservation.rowCount)throw failure('SPRINTPEDIA_RESERVATION_NOT_FOUND','Reservation submission ambigu tidak ditemukan.');
     await client.query(
-      `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+      `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',last_reconciled_balance=null,last_reconciled_at=null,
        latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalanceAfter]
     );
     await audit(orderId,actorUserId,'SPRINTPEDIA_UNKNOWN_SUBMISSION_ATTACHED',
@@ -442,58 +450,101 @@ async function recordSupplierBalanceReconciliation({actorUserId,observedBalance,
 
 async function getSupplierBalanceSyncState(){
   return (await query(
-    `select state.reconciliation_status,state.last_reconciled_balance,state.last_reconciled_at,
+    `select state.reconciliation_status,state.last_reconciled_balance,state.latest_unconfirmed_balance,
+       state.last_reconciled_at,state.last_profile_sync_at,state.last_profile_sync_attempted_at,
        (select count(*)::int from sprintpedia_supplier_reservations
         where reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED')) active_reservations,
        (select count(*)::int from sprintpedia_supplier_capital_events
-        where event_type='MANUAL_TOPUP_PENDING' and verification_status='PENDING_RECONCILIATION') pending_manual_topups
+        where event_type='MANUAL_TOPUP_PENDING' and verification_status='PENDING_RECONCILIATION') pending_manual_topups,
+       (select count(*)::int from sprintpedia_orders where submission_state='submitting') submitting_orders
      from sprintpedia_supplier_capital_state state where state.id=1`
   )).rows[0]||null;
 }
 
-async function recordAutomaticSupplierBalanceSnapshot({observedBalance,exactBalance}={}){
+async function acquireAutomaticSupplierBalanceSyncLease({minimumIntervalMs=5*60*1000}={}){
+  const token=crypto.randomUUID();
+  const interval=Math.max(5*60*1000,Number(minimumIntervalMs)||5*60*1000);
+  const result=await query(
+    `update sprintpedia_supplier_capital_state
+     set profile_sync_lease_token=$1::uuid,last_profile_sync_attempted_at=now(),
+         profile_sync_lease_expires_at=now()+interval '120 seconds',updated_at=now()
+     where id=1
+       and (last_profile_sync_attempted_at is null or last_profile_sync_attempted_at<=now()-($2::bigint*interval '1 millisecond'))
+       and (profile_sync_lease_token is null or profile_sync_lease_expires_at<=now())
+     returning id`,[token,interval]
+  );
+  return result.rowCount===1?token:null;
+}
+
+async function releaseAutomaticSupplierBalanceSyncLease(token){
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(token||'')))return false;
+  const result=await query(
+    `update sprintpedia_supplier_capital_state set profile_sync_lease_token=null,
+       profile_sync_lease_expires_at=null,updated_at=now()
+     where id=1 and profile_sync_lease_token=$1::uuid`,[token]
+  );
+  return result.rowCount===1;
+}
+
+async function recordAutomaticSupplierBalanceSnapshot({observedBalance,exactBalance,leaseToken}={}){
   if(!Number.isSafeInteger(observedBalance)||observedBalance<0||
-    !Number.isFinite(Number(exactBalance))||Number(exactBalance)<observedBalance||Number(exactBalance)>=observedBalance+1){
+    !Number.isFinite(Number(exactBalance))||Number(exactBalance)<observedBalance||Number(exactBalance)>=observedBalance+1||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(leaseToken||''))){
     throw failure('SPRINTPEDIA_BALANCE_SNAPSHOT_INVALID','Snapshot saldo otomatis Sprintpedia tidak valid.',400);
   }
   return withTransaction(async client=>{
     await client.query("select pg_advisory_xact_lock(hashtext('jyyrstore:sprintpedia:capital_reservation'))");
     const state=(await client.query('select * from sprintpedia_supplier_capital_state where id=1 for update')).rows[0];
     if(!state)throw failure('SPRINTPEDIA_CAPITAL_STATE_MISSING','State modal supplier Sprintpedia tidak ditemukan.',503);
+    if(state.profile_sync_lease_token!==leaseToken){
+      throw failure('SPRINTPEDIA_BALANCE_SYNC_LEASE_LOST','Lease sinkronisasi saldo Sprintpedia sudah tidak berlaku.');
+    }
     const activeReservations=Number((await client.query(
       `select count(*)::int count from sprintpedia_supplier_reservations
        where reservation_status in ('ACTIVE','SUBMISSION_UNKNOWN','RECONCILIATION_REQUIRED')`
     )).rows[0].count);
-    if(activeReservations){
-      await client.query(
-        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
-         latest_unconfirmed_balance=$1,updated_at=now() where id=1`,[observedBalance]
-      );
-      return {synced:false,state:'active_reservations',activeReservations};
-    }
     const pendingTopUps=Number((await client.query(
       `select count(*)::int count from sprintpedia_supplier_capital_events
        where event_type='MANUAL_TOPUP_PENDING' and verification_status='PENDING_RECONCILIATION'`
     )).rows[0].count);
-    if(pendingTopUps)return {synced:false,state:'pending_manual_topup',pendingTopUps};
-
+    const submittingOrders=Number((await client.query(
+      `select count(*)::int count from sprintpedia_orders where submission_state='submitting'`
+    )).rows[0].count);
     const previousBalance=state.last_reconciled_balance===null?null:Number(state.last_reconciled_balance);
+    if(activeReservations||pendingTopUps||submittingOrders){
+      await client.query(
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+         last_reconciled_balance=null,last_reconciled_at=null,latest_unconfirmed_balance=$1,
+         last_profile_sync_at=now(),profile_sync_lease_token=null,profile_sync_lease_expires_at=null,updated_at=now()
+         where id=1`,[observedBalance]
+      );
+      return {synced:true,state:'observed_unconfirmed',balance:observedBalance,activeReservations,pendingTopUps,submittingOrders};
+    }
     if(state.reconciliation_status==='READY'&&previousBalance===observedBalance){
       await client.query(
-        'update sprintpedia_supplier_capital_state set last_reconciled_at=now(),updated_at=now() where id=1'
+        `update sprintpedia_supplier_capital_state set last_reconciled_at=now(),last_profile_sync_at=now(),
+         profile_sync_lease_token=null,profile_sync_lease_expires_at=null,updated_at=now() where id=1`
       );
-      return {synced:false,state:'unchanged',balance:observedBalance};
+      return {synced:true,state:'unchanged',balance:observedBalance};
     }
     const baseline=(await client.query(
       `select id from sprintpedia_supplier_capital_events where verification_status='CONFIRMED'
        order by confirmed_at desc,created_at desc limit 1`
     )).rows[0];
-    if(!baseline)return {synced:false,state:'baseline_missing'};
-
+    if(!baseline){
+      await client.query(
+        `update sprintpedia_supplier_capital_state set reconciliation_status='RECONCILIATION_REQUIRED',
+         last_reconciled_balance=null,last_reconciled_at=null,latest_unconfirmed_balance=$1,
+         last_profile_sync_at=now(),profile_sync_lease_token=null,profile_sync_lease_expires_at=null,updated_at=now()
+         where id=1`,[observedBalance]
+      );
+      return {synced:true,state:'baseline_missing',balance:observedBalance};
+    }
     const delta=previousBalance===null?0:observedBalance-previousBalance;
     await client.query(
       `update sprintpedia_supplier_capital_state set reconciliation_status='READY',last_reconciled_balance=$1,
-       latest_unconfirmed_balance=null,last_reconciled_at=now(),updated_at=now() where id=1`,[observedBalance]
+       latest_unconfirmed_balance=null,last_reconciled_at=now(),last_profile_sync_at=now(),
+       profile_sync_lease_token=null,profile_sync_lease_expires_at=null,updated_at=now() where id=1`,[observedBalance]
     );
     await client.query(
       `insert into sprintpedia_financial_audit_events(capital_event_id,event_type,metadata)
@@ -514,7 +565,7 @@ async function listPendingPaidBalanceOrders({limit=25}={}){
   )).rows;
 }
 
-module.exports={prepareManualTopUp,findManualTopUp,confirmManualTopUp,listOwnerFinancialData,recordOwnerProfitReconciliation,
+module.exports={prepareManualTopUp,findManualTopUp,confirmManualTopUp,listOwnerFinancialData,listOwnerFinancialSummary,recordOwnerProfitReconciliation,
   acquireSupplierProcessorLock,releaseSupplierProcessorLock,reserveSupplierCapital,supplierReservationsCoveredByBalance,
   reconcileSupplierReservation,reconcileSupplierDebit,attachVerifiedUnknownSupplierOrder,
-  recordSupplierBalanceReconciliation,getSupplierBalanceSyncState,recordAutomaticSupplierBalanceSnapshot,listPendingPaidBalanceOrders};
+  recordSupplierBalanceReconciliation,getSupplierBalanceSyncState,acquireAutomaticSupplierBalanceSyncLease,releaseAutomaticSupplierBalanceSyncLease,recordAutomaticSupplierBalanceSnapshot,listPendingPaidBalanceOrders};

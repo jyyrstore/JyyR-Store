@@ -1,10 +1,43 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {calculateOrderPrice,validateOrderInput,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions}=require('../../src/services/sprintpedia/order.service');
-const {BUATQRIS_MINIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../src/config/payment');
+const {calculateOrderPrice,validateOrderInput,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser,isSprintpediaQrisEligible}=require('../../src/services/sprintpedia/order.service');
+const {BUATQRIS_MINIMUM_AMOUNT,BUATQRIS_MAXIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../src/config/payment');
 
 const primary={service_id:'25',provider_type:'primary',minimum_quantity:10,maximum_quantity:100,is_active:true,source_active:true,display_active:true};
 const comments={...primary,provider_type:'custom_comments'};
+
+
+test('order detail exposes the provider order ID above supplier status data',async()=>{
+  const {encrypt}=require('../../src/utils/crypto');
+  const key=Buffer.alloc(32,7).toString('base64');
+  const order=await getSupplierOrderForUser({orderId:'local-order',userId:'user-1',env:{ENCRYPTION_KEY:key},repository:{
+    findForUser:async()=>({order_id:'local-order',order_number:'JYR-1',user_id:'user-1',total:243,payment_method:'BALANCE',
+      order_status:'PROCESSING',service_id:'602',product_name_snapshot:'Platform',service_name_snapshot:'Service',
+      provider_type_snapshot:'primary',quantity:100,submission_state:'submitted',supplier_order_id:'2051607',
+      supplier_status:'completed',provider_status:'Success',target_encrypted:encrypt(JSON.stringify({target:'target'}),key),
+      supplier_cost_snapshot:162,margin_snapshot:81,markup_percent_snapshot:50,transaction_cost_snapshot:0,retail_price_snapshot:243})
+  }});
+  assert.equal(order.supplier_order_id,'2051607');
+  const template=require('node:fs').readFileSync('views/pages/order-detail.ejs','utf8');
+  const sprintpediaBlock=template.slice(
+    template.indexOf("else if(typeof sprintpediaOrder!=='undefined'&&sprintpediaOrder)"),
+    template.indexOf('<% } else { %>',template.indexOf("else if(typeof sprintpediaOrder!=='undefined'&&sprintpediaOrder)"))
+  );
+  const providerIdRow=sprintpediaBlock.indexOf('Order ID provider');
+  const supplierStatusRow=sprintpediaBlock.indexOf('Status supplier',providerIdRow);
+  assert.ok(providerIdRow>=0&&supplierStatusRow>providerIdRow);
+  assert.match(sprintpediaBlock,/<span>Produk<\/span>/);
+  assert.match(sprintpediaBlock,/hideProductAmount:true/);
+  assert.match(sprintpediaBlock,/paymentMethodLabel:/);
+  assert.match(sprintpediaBlock,/partials\/payment-details/);
+  for(const removedLabel of [
+    'Nomor pesanan','Pendapatan Toko','Harga Jual','Biaya Transaksi','<span>Total</span>',
+    'Dibuat','Ringkasan pembayaran'
+  ]) assert.equal(sprintpediaBlock.includes(removedLabel),false,`${removedLabel} should not appear in the Sprintpedia order panels`);
+  const paymentDetails=require('node:fs').readFileSync('views/partials/payment-details.ejs','utf8');
+  assert.match(paymentDetails,/if\(typeof hideProductAmount===.undefined.\|\|!hideProductAmount\)/);
+  assert.match(paymentDetails,/<span>Metode pembayaran<\/span>/);
+});
 
 test('Sprintpedia applies 50 percent markup to actual supplier cost and ignores legacy flat margin',()=>{
   const service={supplier_price:27000,supplier_price_unit:'per_1000',minimum_quantity:50,maximum_quantity:5000,margin_per_order:100};
@@ -76,6 +109,22 @@ test('supplier is not called before the verified-paid repository claim',async()=
     provider:{orderSubmissionEnabled:true,createOrder:async()=>{submitted+=1;}}
   }),{code:'SPRINTPEDIA_PAYMENT_NOT_VERIFIED'});
   assert.equal(submitted,0);
+});
+
+
+test('provider profile errors stay retryable and do not start the confirmed shortage deadline',async()=>{
+  const states=[];
+  const repository={
+    claimSupplierSubmission:async()=>({claimed:true,supplierCostRequired:100,parameters:{service:'25',target:'x',quantity:10}}),
+    markSupplierPendingBalance:async input=>states.push(input),
+    markSupplierSubmitted:async()=>assert.fail('must not submit after profile API failure'),
+    markSubmissionUnknown:async()=>assert.fail('profile failure is safely retryable before POST order'),
+    markSubmissionRejected:async()=>assert.fail('profile failure is not provider rejection')
+  };
+  const result=await fulfillPaidSupplierOrder({orderId:'order-profile-error',repository,
+    provider:{orderSubmissionEnabled:true,getProfile:async()=>{throw Object.assign(new Error('network'),{code:'SPRINTPEDIA_NETWORK_ERROR'});},createOrder:async()=>assert.fail('must not submit')}});
+  assert.deepEqual(result,{submitted:false,state:'pending_balance'});
+  assert.deepEqual(states,[{orderId:'order-profile-error',errorCode:'SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED',confirmedShortage:false}]);
 });
 
 test('unknown submission is recorded and duplicate local claims do not resubmit',async()=>{
@@ -229,6 +278,9 @@ function purchaseHarness({type='primary',method='BALANCE',duplicate=false,duplic
     markSupplierSubmitted:async()=>{},markSubmissionUnknown:async()=>{},markSubmissionRejected:async()=>{}
   };
   const provider={orderSubmissionEnabled:true,getProfile:async()=>{calls.profileReads+=1;return {balance:1000000};},createOrder:async()=>{calls.submitted+=1;return {supplierOrderId:'s-1',supplierChargeRaw:'1350'};}};
+  const catalogRepository={findOrderableService:async()=>order,
+    getSyncState:async()=>({last_synced_at:new Date(Date.now()-60_000).toISOString(),
+      next_sync_at:new Date(Date.now()+60_000).toISOString(),last_error_code:null})};
   const service=createSprintpediaPurchaseService({
     env:{SPRINTPEDIA_ORDERABILITY_ENABLED:true,SPRINTPEDIA_ORDER_REQUEST_VERIFIED:true,
       SPRINTPEDIA_ORDER_CHARGE_VERIFIED:true,SPRINTPEDIA_ORDER_SUBMISSION_ENABLED:true,
@@ -237,7 +289,7 @@ function purchaseHarness({type='primary',method='BALANCE',duplicate=false,duplic
       BUATQRIS_ACCOUNT_ID:'test-account',BUATQRIS_SECRET_TOKEN:'test-secret-token-long-enough-123',
       BUATQRIS_SIGNING_SECRET:'test-signing-secret',BUATQRIS_CALLBACK_URL:'https://store.example/api/payment/webhook/buatqris',
       BUATQRIS_TEST_MODE:true,ENCRYPTION_KEY:key},
-    repository,catalogRepository:{findOrderableService:async()=>order},provider,
+    repository,catalogRepository,provider,
     telegram,
     payment:{createForOrder:async(_userId,createdOrder)=>{calls.payments+=1;calls.paymentOrderTotal=createdOrder.total;return {payment:{id:'payment-1',status:'PENDING',raw_reference:{total_amount:Number(createdOrder.total)+25}}};}},
     paymentRepository:{findLatestForOrderForUser:async()=>({status:'PENDING'})}
@@ -245,8 +297,36 @@ function purchaseHarness({type='primary',method='BALANCE',duplicate=false,duplic
   const input={userId:'8d2aa899-32ce-4f8d-a895-11dcd9fd7a50',idempotencyKey:'idem-key-123',
     serviceId:'2549',target:'target',quantity,paymentMethod:method,
     expectedPreTransactionTotal:quote.preTransactionTotal,...(type==='custom_comments'?{customComments:'alpha\nbeta'}:{})};
-  return {service,input,calls,quote};
+  return {service,input,calls,quote,catalogRepository};
 }
+
+
+test('checkout blocks new customer charges when SprintPedia catalog sync is stale or failed',async()=>{
+  const stale=purchaseHarness();
+  stale.catalogRepository.getSyncState=async()=>({last_synced_at:'2026-11-28T16:22:39.299Z',
+    next_sync_at:'2026-11-30T14:52:04.221Z',last_error_code:'SPRINTPEDIA_API_ERROR'});
+  await assert.rejects(stale.service.createOrder(stale.input),{
+    code:'SPRINTPEDIA_CATALOG_STALE',status:503
+  });
+  assert.equal(stale.calls.created.length,0);
+  assert.equal(stale.calls.payments,0);
+  assert.equal(stale.calls.submitted,0);
+
+  const missing=purchaseHarness();
+  missing.catalogRepository.getSyncState=async()=>null;
+  await assert.rejects(missing.service.createOrder(missing.input),{
+    code:'SPRINTPEDIA_CATALOG_STALE',status:503
+  });
+  assert.equal(missing.calls.created.length,0);
+
+  const aged=purchaseHarness();
+  aged.catalogRepository.getSyncState=async()=>({last_synced_at:new Date(Date.now()-7*60*60_000).toISOString(),
+    next_sync_at:new Date(Date.now()+60_000).toISOString(),last_error_code:null});
+  await assert.rejects(aged.service.createOrder(aged.input),{
+    code:'SPRINTPEDIA_CATALOG_STALE',status:503
+  });
+  assert.equal(aged.calls.created.length,0);
+});
 
 test('wallet checkout persists a price snapshot, verifies debit, then submits once',async()=>{
   const harness=purchaseHarness();
@@ -274,10 +354,18 @@ test('QRIS checkout creates local pending order and payment without supplier sub
   assert.equal(result.quote.transactionCost,0);
 });
 
-test('BuatQris amount eligibility uses its Rp1,000 boundary only',()=>{
+test('QRIS range is Rp1,000 through Rp1,000,000 and Sprintpedia keeps its service minimum',()=>{
   assert.equal(BUATQRIS_MINIMUM_AMOUNT,1000);
+  assert.equal(BUATQRIS_MAXIMUM_AMOUNT,1000000);
   for(const amount of [165,500,999])assert.equal(isValidBuatQrisAmount(amount),false);
-  for(const amount of [1000,1001])assert.equal(isValidBuatQrisAmount(amount),true);
+  assert.equal(isValidBuatQrisAmount(1000),true);
+  assert.equal(isValidBuatQrisAmount(1001),true);
+  assert.equal(isValidBuatQrisAmount(1000000),true);
+  assert.equal(isValidBuatQrisAmount(1000001),false);
+  assert.equal(isSprintpediaQrisEligible(1000),true);
+  assert.equal(isSprintpediaQrisEligible(1001),true);
+  assert.equal(isSprintpediaQrisEligible(1000000),true);
+  assert.equal(isSprintpediaQrisEligible(1000001),false);
 });
 
 test('Sprintpedia rejects sub-minimum BuatQris quotes before creating an order or payment',async()=>{
@@ -288,7 +376,7 @@ test('Sprintpedia rejects sub-minimum BuatQris quotes before creating an order o
     if(amount===165)harness.input.expectedPreTransactionTotal=1000;
     await assert.rejects(harness.service.createOrder(harness.input),{
       code:'BUATQRIS_INVALID_AMOUNT',
-      message:'Nominal QRIS minimum Rp1.000. Pilih Wallet atau tingkatkan quantity layanan.'
+      message:'Nominal layanan QRIS minimum adalah Rp1.000. Pilih Wallet atau tingkatkan quantity layanan.'
     });
     assert.equal(harness.calls.created.length,0);
     assert.equal(harness.calls.payments,0);
@@ -304,15 +392,25 @@ test('invalid payment method is rejected before creating an order',async()=>{
   assert.equal(harness.calls.payments,0);
 });
 
-test('BuatQris accepts the minimum boundary and the next Rupiah for Sprintpedia',async()=>{
+test('Sprintpedia QRIS accepts Rp1,001 and rejects service amounts above Rp1,000,000',async()=>{
   assert.equal(isValidBuatQrisAmount(1000),true);
-  const harness=purchaseHarness({method:'GATEWAY',supplierPrice:666001,quantity:1});
-  assert.equal(harness.quote.preTransactionTotal,1001);
-  const result=await harness.service.createOrder(harness.input);
+  const eligible=purchaseHarness({method:'GATEWAY',supplierPrice:666001,quantity:1});
+  assert.equal(eligible.quote.preTransactionTotal,1001);
+  const result=await eligible.service.createOrder(eligible.input);
   assert.equal(result.order.total,1001);
-  assert.equal(harness.calls.created.length,1);
-  assert.equal(harness.calls.payments,1);
-  assert.equal(harness.calls.submitted,0);
+  assert.equal(eligible.calls.created.length,1);
+  assert.equal(eligible.calls.payments,1);
+  assert.equal(eligible.calls.submitted,0);
+
+  const overLimit=purchaseHarness({method:'GATEWAY',supplierPrice:666667000,quantity:1});
+  assert.equal(overLimit.quote.preTransactionTotal,1000001);
+  await assert.rejects(overLimit.service.createOrder(overLimit.input),{
+    code:'BUATQRIS_INVALID_AMOUNT',
+    message:'Maksimum transaksi QRIS adalah Rp1.000.000. Pilih Wallet atau kurangi quantity layanan.'
+  });
+  assert.equal(overLimit.calls.created.length,0);
+  assert.equal(overLimit.calls.payments,0);
+  assert.equal(overLimit.calls.submitted,0);
 });
 
 test('Wallet checkout remains available below the BuatQris minimum when balance is sufficient',async()=>{
@@ -411,6 +509,7 @@ test('QRIS timeout refund uses the actual total_amount and refuses missing settl
   assert.equal(sprintpediaRefundAmount({payment_method:'GATEWAY',total:1404,payment_amount:1403,
     payment_raw_reference:{totalAmount:1704}}),null);
   assert.equal(sprintpediaRefundAmount({payment_method:'BALANCE',total:1404}),1404);
+  assert.equal(sprintpediaRefundAmount({payment_method:'BALANCE',total:150000}),150000);
 });
 
 test('pending balance retries fulfillment and refunds only at the persisted 30 minute deadline',async()=>{
@@ -528,6 +627,14 @@ test('wallet idempotency checks an existing order before locking or debiting its
   assert.ok(existing>=0&&existing<walletDebit);
   assert.ok(walletDebit>=0&&walletDebit<walletLock);
   assert.ok(walletLock>=0&&walletLock<ledger);
+});
+
+test('stale SprintPedia catalog price example would undercharge and preserves 50 percent markup formula',()=>{
+  const quote=calculateOrderPrice({supplier_price:118,supplier_price_unit:'per_1000',minimum_quantity:1,maximum_quantity:1000},100);
+  assert.equal(quote.supplierCost,12);
+  assert.equal(quote.markupAmount,6);
+  assert.equal(quote.customerTotal,18);
+  assert.equal(Number('28.9')-quote.supplierCost,16.9);
 });
 
 test('purchase stays closed while any feature gate is false',async()=>{

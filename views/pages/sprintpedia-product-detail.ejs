@@ -3,9 +3,9 @@
 <% const serviceOptionLabel=service=>sprintpediaServiceLabel(service); %>
 <% const initialAmount=Number(initialService?.initial_price_quote?.customerTotal); %>
 <% const initialWalletAvailable=Boolean(currentUser&&sprintpediaPlatform.wallet_ready&&initialService?.orderable&&Number.isSafeInteger(initialAmount)&&Number.isSafeInteger(sprintpediaPlatform.wallet_balance)&&sprintpediaPlatform.wallet_balance>=initialAmount); %>
-<% const initialQrisAvailable=Boolean(currentUser&&sprintpediaPlatform.buatqris_available&&initialService?.orderable&&Number.isSafeInteger(initialAmount)&&initialAmount>=sprintpediaPlatform.buatqris_minimum_amount); %>
+<% const initialQrisAvailable=Boolean(currentUser&&sprintpediaPlatform.buatqris_available&&initialService?.orderable&&Number.isSafeInteger(initialAmount)&&initialAmount>=sprintpediaPlatform.buatqris_minimum_amount&&initialAmount<=sprintpediaPlatform.buatqris_maximum_amount); %>
 <% const platformRows=Array.from({length:3},()=>[]); sprintpediaPlatform.platforms.forEach((platform,index)=>platformRows[index%3].push(platform)); %>
-<section class="page-shell narrow sprintpedia-order-page<%= currentUser?' has-bottom-nav':'' %>" data-sprintpedia-order-page data-platform-key="<%= sprintpediaPlatform.category_key %>" data-checkout-prerequisites="<%= sprintpediaPlatform.checkout_prerequisites?'true':'false' %>" data-logged-in="<%= currentUser?'true':'false' %>" data-buatqris-ready="<%= sprintpediaPlatform.buatqris_available?'true':'false' %>" data-buatqris-minimum-amount="<%= sprintpediaPlatform.buatqris_minimum_amount %>" data-wallet-ready="<%= sprintpediaPlatform.wallet_ready?'true':'false' %>" data-wallet-balance="<%= sprintpediaPlatform.wallet_balance??'' %>">
+<section class="page-shell narrow sprintpedia-order-page<%= currentUser?' has-bottom-nav':'' %>" data-sprintpedia-order-page data-platform-key="<%= sprintpediaPlatform.category_key %>" data-checkout-prerequisites="<%= sprintpediaPlatform.checkout_prerequisites?'true':'false' %>" data-logged-in="<%= currentUser?'true':'false' %>" data-buatqris-ready="<%= sprintpediaPlatform.buatqris_available?'true':'false' %>" data-buatqris-minimum-amount="<%= sprintpediaPlatform.buatqris_minimum_amount %>" data-buatqris-maximum-amount="<%= sprintpediaPlatform.buatqris_maximum_amount %>" data-wallet-ready="<%= sprintpediaPlatform.wallet_ready?'true':'false' %>" data-wallet-balance="<%= sprintpediaPlatform.wallet_balance??'' %>">
   <nav class="panel sprintpedia-platform-filter" aria-labelledby="sprintpedia-platform-filter-heading">
     <h1 id="sprintpedia-platform-filter-heading">Platform Layanan</h1>
     <div class="sprintpedia-platform-filter-card">
@@ -13,7 +13,7 @@
         <% platformRows.forEach(row=>{ %>
           <div class="sprintpedia-platform-filter-row">
             <% row.forEach(platform=>{ %>
-              <a class="sprintpedia-platform-filter-option <%= platform.category_key===sprintpediaPlatform.category_key?'is-active':'' %>" href="/store/sprintpedia/<%= encodeURIComponent(platform.category_key) %>"<%= platform.category_key===sprintpediaPlatform.category_key?' aria-current="page"':'' %>>
+              <a class="sprintpedia-platform-filter-option <%= platform.category_key===sprintpediaPlatform.category_key?'is-active':'' %>" href="/store/ssm-panel-<%= encodeURIComponent(String(platform.category_key).replace(/^sprintpedia-platform-/,'')) %>"<%= platform.category_key===sprintpediaPlatform.category_key?' aria-current="page"':'' %>>
                 <%- include('../partials/sprintpedia-platform-image',{platformKey:platform.category_key,fallbackIcon:platform.icon_key,fallbackClass:'icon sprintpedia-platform-filter-icon',imageClass:'sprintpedia-platform-filter-image'}) %>
                 <span><%= platform.name %></span>
               </a>
@@ -165,7 +165,7 @@
             <label class="sprintpedia-order-payment-option sprintpedia-order-qris-option <%= initialQrisAvailable?'':'is-unavailable' %>">
               <input type="radio" name="paymentMethod" value="GATEWAY" <%= initialQrisAvailable?'':'disabled' %>>
               <%- icon('qris','icon sprintpedia-payment-qris-icon') %>
-              <span class="sprintpedia-payment-sr-only" data-sprintpedia-qris-label><%= initialQrisAvailable?'BuatQris':initialAmount<sprintpediaPlatform.buatqris_minimum_amount?'BuatQris, pembayaran QRIS minimal Rp1.000':currentUser?'BuatQris belum tersedia':'BuatQris, masuk diperlukan' %></span>
+              <span class="sprintpedia-payment-sr-only" data-sprintpedia-qris-label><%= initialQrisAvailable?'BuatQris':initialAmount<sprintpediaPlatform.buatqris_minimum_amount?'BuatQris, pembayaran QRIS minimal Rp1.000':initialAmount>sprintpediaPlatform.buatqris_maximum_amount?'BuatQris, maksimum transaksi Rp1.000.000':currentUser?'BuatQris belum tersedia':'BuatQris, masuk diperlukan' %></span>
             </label>
           </div>
           <p class="muted small" data-sprintpedia-payment-status aria-live="polite"><% if(!currentUser){ %>Masuk untuk memilih metode pembayaran.<% } else if(!initialService){ %>Pilih layanan untuk melihat metode pembayaran.<% } else if(!sprintpediaPlatform.checkout_prerequisites||!initialService.orderable){ %>Checkout belum tersedia untuk layanan ini.<% } else if(!initialWalletAvailable&&!initialQrisAvailable&&!(Number.isSafeInteger(initialAmount)&&initialAmount<sprintpediaPlatform.buatqris_minimum_amount)){ %>Metode pembayaran tidak tersedia untuk transaksi ini.<% } %></p>

@@ -1,4 +1,14 @@
+<%
+const currentOrderStatus = typeof sprintpediaOrder!=='undefined'&&sprintpediaOrder
+  ? sprintpediaOrder.order_status
+  : typeof dwigitalOrder!=='undefined'&&dwigitalOrder
+    ? dwigitalOrder.order_status
+    : order?.status;
+%>
 <div class="order-success-message" role="status">
-  <h1><span class="order-success-icon" aria-hidden="true"><%- icon('shop-twotone') %></span><span>ORDER SUCCEED ✓</span></h1>
-  <p>Terima kasih atas kepercayaanmu. Semoga produk yang kamu beli bermanfaat dan memberikan pengalaman terbaik.</p>
+  <h1>
+    <span class="order-success-icon" aria-hidden="true"><%- icon('shop-twotone') %></span>
+    <span>ORDER <%= labelStatus(currentOrderStatus).toUpperCase() %> ✓</span>
+  </h1>
+  <p>Status pesanan diperbarui mengikuti proses pesanan Anda.</p>
 </div>

@@ -50,6 +50,7 @@
     const loggedIn=page?.dataset.loggedIn==='true';
     const buatqrisReady=page?.dataset.buatqrisReady==='true';
     const buatqrisMinimum=Number(page?.dataset.buatqrisMinimumAmount);
+    const buatqrisMaximum=Number(page?.dataset.buatqrisMaximumAmount);
     const walletReady=page?.dataset.walletReady==='true';
     const walletBalance=Number(page?.dataset.walletBalance);
     let quoteRequestId=0;
@@ -125,7 +126,8 @@
       const walletAvailable=Boolean(hasQuote&&loggedIn&&checkoutPrerequisites&&serviceOrderable&&
         walletReady&&Number.isSafeInteger(walletBalance)&&walletBalance>=amount);
       const qrisAvailable=Boolean(hasQuote&&loggedIn&&checkoutPrerequisites&&serviceOrderable&&
-        buatqrisReady&&Number.isSafeInteger(buatqrisMinimum)&&amount>=buatqrisMinimum);
+        buatqrisReady&&Number.isSafeInteger(buatqrisMinimum)&&Number.isSafeInteger(buatqrisMaximum)&&
+        amount>=buatqrisMinimum&&amount<=buatqrisMaximum);
 
       if(walletPayment){
         walletPayment.disabled=!walletAvailable;
@@ -144,6 +146,7 @@
         if(qrisLabel)qrisLabel.textContent=qrisAvailable
           ?'BuatQris'
           :hasQuote&&amount<buatqrisMinimum?'BuatQris (minimum Rp1.000)'
+            :hasQuote&&amount>buatqrisMaximum?'BuatQris (maksimum Rp1.000.000)'
             :loggedIn?'BuatQris (belum tersedia)':'BuatQris (masuk diperlukan)';
       }
 
@@ -153,7 +156,9 @@
         else if(!checkoutPrerequisites||!serviceOrderable)paymentStatus.textContent='Checkout belum tersedia untuk layanan ini.';
         else if(!hasQuote)paymentStatus.textContent='Pilih layanan dan jumlah untuk memeriksa metode pembayaran.';
         else if(amount<buatqrisMinimum){
-          paymentStatus.textContent='';
+          paymentStatus.textContent='Minimum transaksi QRIS Rp1.000.';
+        }else if(amount>buatqrisMaximum){
+          paymentStatus.textContent='Maksimum transaksi QRIS Rp1.000.000. Pilih Wallet atau kurangi quantity layanan.';
         }else if(!walletAvailable&&qrisAvailable){
           paymentStatus.textContent='Saldo Balance Wallet JYYR Store tidak mencukupi. Pilih BuatQris.';
         }else if(walletAvailable&&!qrisAvailable){
@@ -396,6 +401,9 @@
       if(qrisPayment?.disabled&&Number.isSafeInteger(amount)&&amount<buatqrisMinimum){
         event.preventDefault();
         toast?.error('• Pembayaran QRIS minimal Rp1.000');
+      }else if(qrisPayment?.disabled&&Number.isSafeInteger(amount)&&amount>buatqrisMaximum){
+        event.preventDefault();
+        toast?.error('• Maksimum transaksi QRIS Rp1.000.000');
       }
     });
     quantity.addEventListener('input',()=>{
@@ -468,8 +476,10 @@
       const selectedPayment=form.querySelector('input[name="paymentMethod"]:checked');
       if(selectedPayment?.value==='GATEWAY'&&
         Number.isSafeInteger(Number(currentQuote?.customerTotal))&&
-        Number(currentQuote.customerTotal)<buatqrisMinimum){
-        toast?.error('• Pembayaran QRIS minimal Rp1.000');
+        (Number(currentQuote.customerTotal)<buatqrisMinimum||Number(currentQuote.customerTotal)>buatqrisMaximum)){
+        toast?.error(Number(currentQuote.customerTotal)>buatqrisMaximum
+          ?'• Maksimum transaksi QRIS Rp1.000.000'
+          :'• Pembayaran QRIS minimal Rp1.000');
         return;
       }
       if(!selectedPayment||selectedPayment.disabled){
@@ -519,7 +529,7 @@
         location.href=destination;
       }catch(error){
         toast?.error(error.code==='BUATQRIS_INVALID_AMOUNT'
-          ?'• Pembayaran QRIS minimal Rp1.000'
+          ?error.message||'• Maksimum transaksi QRIS Rp1.000.000'
           :error.message||'Checkout belum berhasil.');
       }finally{
         checkout.disabled=wasDisabled;
