@@ -1,22 +1,22 @@
 <section class="page-shell notifications-page" data-notifications-page>
-  <div class="page-header">
-    <div>
-
-      <h1 class="page-title-with-icon"><%- icon('bell','icon page-title-icon') %><span>Notifikasi</span></h1>
-    </div>
-
-    <% if(notifications.length){ %>
-      <div class="header-actions">
-        <button
-          class="button notification-action-button"
-          type="button"
-          data-notification-select-mode
-          aria-label="Pilih notifikasi"
-          title="Pilih notifikasi"
-          aria-pressed="false">
-          <%- icon('layers') %>
-        </button>
-
+  <div class="panel notifications-panel">
+    <div class="notifications-panel-header">
+      <div class="notifications-panel-title-row">
+        <h1 class="page-title-with-icon"><%- icon('bell','icon page-title-icon') %><span>Notifikasi</span></h1>
+        <% if(notifications.length){ %>
+          <button
+            class="button notification-action-button notifications-select-mode"
+            type="button"
+            data-notification-select-mode
+            aria-label="Pilih notifikasi"
+            title="Pilih notifikasi"
+            aria-pressed="false">
+            <%- icon('layers') %>
+          </button>
+        <% } %>
+      </div>
+      <% if(notifications.length){ %>
+        <div class="header-actions">
         <button
           class="button notification-action-button"
           type="button"
@@ -60,10 +60,10 @@
           hidden>
           <%- icon('trash') %>
         </button>
-      </div>
-    <% } %>
-  </div>
-  <div class="stack-list"><% notifications.forEach(n=>{ %><article class="notification-card <%= n.is_read ? '' : 'unread' %>" data-notification-id="<%= n.id %>" data-notification-link="<%= n.link || '' %>">
+        </div>
+      <% } %>
+    </div>
+    <div class="stack-list"><% notifications.forEach(n=>{ %><article class="notification-card <%= n.is_read ? '' : 'unread' %>" data-notification-id="<%= n.id %>" data-notification-link="<%= n.link || '' %>">
   <label class="notification-select">
     <input
       type="checkbox"
@@ -116,4 +116,4 @@
   pagination:notificationsPagination,
   param:'page'
 }) %>
-</div></section>
+</div></div></section>

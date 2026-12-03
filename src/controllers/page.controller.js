@@ -208,6 +208,11 @@ async function sprintpediaProductDetail(req,res,next){
       ?null:Number(walletState.balance);
     const rows=await repository.listVisibleCatalog({orderabilityEnabled,preserveProviderOrder:true});
     const platformRows=rows.filter(row=>row.platform_key===platform.category_key);
+    const sprintpediaOrdersRepository=require('../repositories/sprintpedia-orders.repository');
+    const [orderStatistics,recentProviderOrders]=await Promise.all([
+      sprintpediaOrdersRepository.getPlatformOrderStatistics(platform.category_key),
+      sprintpediaOrdersRepository.getRecentPlatformOrders(platform.category_key,{limit:3})
+    ]);
     const grouped=new Map();
     for(const row of platformRows){
       if(!grouped.has(row.category_key)){
@@ -247,6 +252,8 @@ async function sprintpediaProductDetail(req,res,next){
           item.is_platform&&item.is_active&&item.category_key!=='sprintpedia-unmapped'
         ),
         groups,
+        order_statistics:orderStatistics,
+        recent_provider_orders:recentProviderOrders,
         selected_group_key:selectedGroupKey,
         checkout_prerequisites:checkoutPrerequisites,
         buatqris_available:buatQrisAvailable,
@@ -258,6 +265,13 @@ async function sprintpediaProductDetail(req,res,next){
       }
     }));
   }catch(error){next(error);}
+}
+
+function sprintpediaOrderingGuide(req,res){
+  return res.render('app',base(req,{
+    title:'Cara Pemesanan SSM Panel',
+    view:'pages/sprintpedia-ordering-guide'
+  }));
 }
 
 async function dwigitalProductDetail(req,res,next){
@@ -514,8 +528,12 @@ async function dashboard(req,res,next){
       page:req.query.page,
       limit:5
     });
+    const walletPager=pageParams({
+      page:req.query.walletPage,
+      limit:5
+    });
     const ordersRepo=require('../repositories/orders.repository');
-    const [p,n,c,o,orderTotal,s,announcements]=await Promise.all([
+    const [p,n,c,o,orderTotal,announcements,chartData,mut,mutationTotal]=await Promise.all([
       profile.get(req.user.id),
       notifications.list(req.user.id),
       cart.get(req.user.id),
@@ -524,11 +542,40 @@ async function dashboard(req,res,next){
         offset:orderPager.offset
       }),
       ordersRepo.countItemsForUser(req.user.id),
-      services.list(true),
-      infoRepo.listPublic()
+      infoRepo.listPublic(),
+      ordersRepo.dashboardChartsForUser(req.user.id),
+      wallet.mutations(req.user.id,walletPager.limit,walletPager.offset),
+      wallet.countMutations(req.user.id)
     ]);
 
-    const mut=await wallet.mutations(req.user.id);
+    const statusNames={
+      PENDING:'Pending',
+      PROCESSING:'Processing',
+      PARTIAL:'Partial',
+      FAILED:'Error',
+      CANCELLED:'Error',
+      EXPIRED:'Expired',
+      REFUNDED:'Refund',
+      PAID:'Processing',
+      COMPLETED:'Success'
+    };
+    const statusTotals=new Map();
+    for(const row of chartData.statuses){
+      const name=statusNames[row.status]||'Other';
+      statusTotals.set(name,(statusTotals.get(name)||0)+Number(row.total));
+    }
+    const statusOrder=['Pending','Processing','Partial','Error','Expired','Refund','Success','Other'];
+    const dashboardOrderStatuses=statusOrder
+      .filter(name=>statusTotals.has(name))
+      .map(name=>({name,total:statusTotals.get(name)}));
+    const dashboardRevenueMonths=chartData.revenue.map(row=>{
+      const month=new Date(row.month_start);
+      return {
+        label:new Intl.DateTimeFormat('id-ID',{month:'short'}).format(month),
+        year:month.getFullYear(),
+        amount:Number(row.amount)
+      };
+    });
 
     res.render(
       'app',
@@ -538,14 +585,20 @@ async function dashboard(req,res,next){
         notifications:n.slice(0,6),
         cart:c,
         orders:o,
+        dashboardOrderStatuses,
+        dashboardRevenueMonths,
         ordersPagination:
           paginationMeta(
             orderTotal,
             orderPager.page,
             orderPager.limit
           ),
-        mutations:mut.slice(0,6),
-        services:s.slice(0,4),
+        mutations:mut,
+        mutationsPagination:paginationMeta(
+          mutationTotal,
+          walletPager.page,
+          walletPager.limit
+        ),
         announcements:announcements.slice(0,5)
       })
     );
@@ -1910,4 +1963,4 @@ function ownerPage(section){
     }catch(e){next(e)}
   }
 }
-module.exports={home,store,dwigitalProductDetail,sprintpediaProductDetail,productDetail,dashboard,cartPage,checkout,orders,orderDetail,history,deposit,profilePage,messagesPage,messageDetail,ownerMessageDetail,ownerTicketDetail,ticketsPage,ticketDetail,notificationsPage,servicesPage,topOrder,faq,security,legal,search,login,googleLogin,register,forgotPassword,resetPassword,authCallback,paymentStatus,delivery,ownerPage,configurationPage};
+module.exports={home,store,dwigitalProductDetail,sprintpediaProductDetail,sprintpediaOrderingGuide,productDetail,dashboard,cartPage,checkout,orders,orderDetail,history,deposit,profilePage,messagesPage,messageDetail,ownerMessageDetail,ownerTicketDetail,ticketsPage,ticketDetail,notificationsPage,servicesPage,topOrder,faq,security,legal,search,login,googleLogin,register,forgotPassword,resetPassword,authCallback,paymentStatus,delivery,ownerPage,configurationPage};

@@ -14,7 +14,7 @@
           <div>
             <h2><%= dwigitalOrder.product_name %></h2>
             <span class="badge badge-<%= String(order.status||'').toLowerCase() %>">
-              <%= labelStatus(order.status) %>
+              <%= labelOrderStatus(order.status) %>
             </span>
           </div>
           <span class="payment-title-divider" aria-hidden="true"></span>
@@ -41,11 +41,11 @@
           <% } %>
           <div class="summary-row order-detail-table-row">
             <span>Delivery supplier</span>
-            <b><%= labelStatus(dwigitalOrder.delivery) %></b>
+            <b><%= labelOrderStatus(dwigitalOrder.delivery) %></b>
           </div>
           <div class="summary-row order-detail-table-row">
             <span>Status supplier</span>
-            <b><%= labelStatus(dwigitalOrder.supplier_status) %></b>
+            <b><%= labelOrderStatus(dwigitalOrder.supplier_status) %></b>
           </div>
           <% if(dwigitalOrder.supplier_ref_id){ %>
             <div class="summary-row order-detail-table-row">
@@ -123,7 +123,7 @@
         <div class="section-header order-detail-table-heading">
           <div>
             <h2><%= sprintpediaOrder.sprintpedia_platform_name||sprintpediaOrder.product_name_snapshot %></h2>
-            <span class="badge badge-<%= String(sprintpediaOrder.order_status||'').toLowerCase() %>"><%= labelStatus(sprintpediaOrder.order_status) %></span>
+            <span class="badge badge-<%= String(sprintpediaOrder.order_status||'').toLowerCase() %>"><%= labelOrderStatus(sprintpediaOrder.order_status) %></span>
           </div>
           <span class="payment-title-divider" aria-hidden="true"></span>
         </div>
@@ -133,11 +133,11 @@
           <div class="summary-row order-detail-table-row"><span>Target</span><b><%= sprintpediaOrder.target %></b></div>
           <div class="summary-row order-detail-table-row"><span>Quantity</span><b><%= sprintpediaOrder.quantity %></b></div>
           <% if(sprintpediaOrder.supplier_cost_snapshot!==null){ %><div class="summary-row order-detail-table-row"><span>Harga Layanan</span><b><%= formatIDR(sprintpediaOrder.supplier_cost_snapshot) %></b></div><% } %>
-          <% if(sprintpediaOrder.submission_state==='pending_balance'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Menunggu saldo provider tersedia atau terverifikasi.</b></div><% } %>
+          <% if(sprintpediaOrder.submission_state==='pending_balance'){ %><div class="summary-row order-detail-table-row"><span>Processing status</span><b>Waiting for the provider balance to become available or be verified.</b></div><% } %>
           <% if(sprintpediaOrder.order_status==='REFUNDED'){ %><div class="summary-row order-detail-table-row"><span>Informasi refund</span><b>Pesanan dibatalkan karena saldo provider belum mencukupi. Seluruh pembayaran telah dikembalikan ke saldo akun Anda.</b></div><% } %>
-          <% if(sprintpediaOrder.submission_state==='unknown'){ %><div class="summary-row order-detail-table-row"><span>Status pemrosesan</span><b>Sudah dibayar — sedang direkonsiliasi dengan Sprintpedia</b></div><% } %>
+          <% if(sprintpediaOrder.submission_state==='unknown'){ %><div class="summary-row order-detail-table-row"><span>Processing status</span><b>Payment received — reconciling with Sprintpedia.</b></div><% } %>
           <div class="summary-row order-detail-table-row"><span>Order ID provider</span><b><%= sprintpediaOrder.supplier_order_id || 'Belum tersedia' %></b></div>
-          <div class="summary-row order-detail-table-row"><span>Status supplier</span><b><%= labelStatus(sprintpediaOrder.supplier_status) %></b></div>
+          <div class="summary-row order-detail-table-row"><span>Status supplier</span><b><%= labelOrderStatus(sprintpediaOrder.supplier_status) %></b></div>
         </div>
         <% if(sprintpediaOrder.custom_comments){ %><div class="section"><h3>Komentar</h3><pre class="content-text"><%= sprintpediaOrder.custom_comments %></pre></div><% } %>
         <% if(payment&&String(payment.status||'').toUpperCase()==='PENDING'){ %><a class="button button-primary button-block" href="/payment/<%= payment.public_id||payment.id %>">Lanjutkan pembayaran</a><% } %>
@@ -172,7 +172,7 @@
 <div class="section-header order-detail-table-heading">
   <div>
     <h2>Produk Digital</h2>
-    <span class="badge badge-<%= String(order.status||'').toLowerCase() %>"><%= labelStatus(order.status) %></span>
+    <span class="badge badge-<%= String(order.status||'').toLowerCase() %>"><%= labelOrderStatus(order.status) %></span>
   </div>
   <span class="payment-title-divider" aria-hidden="true"></span>
 </div>

@@ -1,9 +1,10 @@
 <section class="page-shell">
-  <div class="page-header">
-    <div><h1 class="page-title-with-icon"><%- icon('archive-box-arrow-down','icon page-title-icon') %><span>Produk Saya</span></h1><p>Akses produk digital yang sudah tersedia untuk akunmu.</p></div>
-  </div>
-
-  <div class="stack-list">
+  <div class="panel delivery-history-panel">
+    <div class="delivery-panel-header">
+      <h1 class="page-title-with-icon"><%- icon('archive-box-arrow-down','icon page-title-icon') %><span>Produk Saya</span></h1>
+      <p>Akses produk digital yang sudah tersedia untuk akunmu.</p>
+    </div>
+    <div class="stack-list">
     <% entitlements.forEach(e=>{ %>
       <a class="list-card delivery-card"
          href="/orders/<%= e.order_id %>"
@@ -20,7 +21,7 @@
           </div>
         </div>
         <div class="delivery-card-side">
-          <span class="delivery-card-status"><%= labelStatus(e.status) %></span>
+          <span class="delivery-card-status"><%= labelOrderStatus(e.status) %></span>
           <span class="delivery-card-date"><%= formatDate(e.granted_at) %></span>
         </div>
       </a>
@@ -34,5 +35,5 @@
   pagination:deliveryPagination,
   param:'page'
 }) %>
-</div>
+</div></div>
 </section>

@@ -1,16 +1,49 @@
-<section class="page-shell"><div class="page-header"><div><h1><span class="dashboard-greeting"><%- icon('interface-user-circle-circle-geometric','icon dashboard-greeting-icon') %><span>Halo, <%= profile.username %></span></span></h1><p>Pantau pesanan, saldo, dan aktivitas<br>akunmu dalam satu ringkasan.</p></div><div class="header-actions"><a class="button button-secondary" href="/orders">Lihat Pesanan</a><a class="button button-primary" href="/deposit"><%- icon('wallet') %> Deposit</a></div></div>
-<div class="stat-grid"><div class="stat-card featured"><span>Total Pesanan</span><strong><%= profile.total_orders %></strong><small>Semua order</small></div><div class="stat-card"><span>Total Deposit</span><strong><%= formatIDR(profile.total_deposit) %></strong><small>Kumulatif berhasil</small></div><div class="stat-card"><span>Sisa Saldo</span><strong><%= formatIDR(profile.balance) %></strong><small>Wallet aktif</small></div></div>
-<div class="two-column section"><div><div class="section-header"><h2>Pesanan terbaru</h2><a href="/orders">Lihat semua</a></div><div class="stack-list dashboard-order-list"><% orders.forEach(o=>{ %><a class="list-card<%= o.is_sprintpedia?' sprintpedia-order-history-card':'' %>" href="/orders/<%= o.id %>"><% if(o.is_sprintpedia){ %><%- include('../partials/sprintpedia-order-history-item',{order:o}) %><% } else { %><div class="order-list-main"><% if(o.variant_icon_path || o.product_thumbnail_path){ %><img class="order-item-product-image" src="<%= assetUrl(publicAssetBucket,o.variant_icon_path || o.product_thumbnail_path) %>" alt="" width="44" height="44" loading="lazy" decoding="async"><% } %><div class="order-list-copy"><strong><%= o.order_number %></strong><span><%= o.is_dwigital ? (o.product_name + ' · ' + (o.variant_label || '')) : (o.variant_id ? (o.variant_label || o.product_name) : o.product_name) %> × <%= o.quantity %></span></div></div><div class="align-right"><span class="badge badge-<%= String(o.status||'').toLowerCase() %>"><%= labelStatus(o.status) %></span><b><%= formatIDR(o.line_total) %></b></div><% } %></a><% }) %><% if(!orders.length){ %><%- include('../partials/empty',{title:'Belum ada pesanan',description:'Mulai dari katalog produk.'}) %><% } %><%- include('../partials/pagination',{
+<section class="page-shell dashboard-page"><div class="page-header dashboard-page-header"><div><h1><span class="dashboard-greeting"><%- icon('interface-user-circle-circle-geometric','icon dashboard-greeting-icon') %><span>Halo, <%= profile.username %></span></span><span class="dashboard-account-status"><span class="dashboard-account-status-dot" aria-hidden="true"></span>Akun aktif</span></h1><p>Pantau pesanan, saldo, dan aktivitas<br>akunmu dalam satu ringkasan.</p></div><div class="header-actions"><a class="button button-primary" href="/"><%- icon('shop-twotone') %> Store</a><a class="button button-primary" href="/deposit"><%- icon('wallet') %> Deposit</a></div></div>
+<% const dashboardStatusTotal=dashboardOrderStatuses.reduce((sum,status)=>sum+status.total,0); const dashboardMaxRevenue=Math.max(1,...dashboardRevenueMonths.map(month=>month.amount)); const dashboardAverageRevenue=Math.round(dashboardRevenueMonths.reduce((sum,month)=>sum+month.amount,0)/Math.max(1,dashboardRevenueMonths.length)); %>
+<div class="stat-grid dashboard-summary-grid"><div class="stat-card featured"><span>Total Pesanan</span><strong><%= profile.total_orders %></strong><small>Semua order</small></div><div class="stat-card"><span>Sisa Saldo</span><strong><%= formatIDR(profile.balance) %></strong><small>Wallet aktif</small></div><div class="stat-card"><span>Total Deposit</span><strong><%= formatIDR(profile.total_deposit) %></strong><small>Kumulatif berhasil</small></div><div class="stat-card"><span>Rata-rata/Bulan</span><strong><%= formatIDR(dashboardAverageRevenue) %></strong><small>Pendapatan 6 bulan terakhir</small></div></div>
+<div class="dashboard-charts-grid section">
+  <section class="panel dashboard-panel dashboard-chart-panel dashboard-revenue-panel" aria-labelledby="dashboard-revenue-title">
+    <div class="section-header dashboard-panel-heading"><div><h2 id="dashboard-revenue-title">Pendapatan 6 Bulan</h2><p class="dashboard-chart-caption">Total pembayaran pesanan berhasil per bulan</p></div><a href="/history">Lihat riwayat</a></div>
+    <div class="dashboard-revenue-chart" role="img" aria-label="Grafik pendapatan enam bulan terakhir">
+      <% dashboardRevenueMonths.forEach(month=>{ const barHeight=month.amount ? Math.max(5,Math.round(month.amount/dashboardMaxRevenue*100)) : 0; %>
+        <div class="dashboard-revenue-column" aria-label="<%= month.label %> <%= month.year %>: <%= formatIDR(month.amount) %>">
+          <strong class="dashboard-revenue-value"><%= month.amount ? formatIDR(month.amount) : '—' %></strong>
+          <div class="dashboard-revenue-bar-track" aria-hidden="true"><span style="height:<%= barHeight %>%"></span></div>
+          <span class="dashboard-revenue-month"><%= month.label %><% if(month.year!==new Date().getFullYear()){ %> ‘<%= String(month.year).slice(-2) %><% } %></span>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+  <section class="panel dashboard-panel dashboard-chart-panel" aria-labelledby="dashboard-order-status-title">
+    <div class="section-header dashboard-panel-heading"><h2 id="dashboard-order-status-title">Status Pesanan</h2><a href="/orders">Lihat pesanan</a></div>
+    <% if(dashboardStatusTotal){ %>
+      <div class="dashboard-status-chart" role="img" aria-label="Grafik status dari <%= dashboardStatusTotal %> pesanan">
+        <% dashboardOrderStatuses.forEach(status=>{ const statusPercent=Math.round(status.total/dashboardStatusTotal*100); %>
+          <div class="dashboard-status-row" data-order-status="<%= status.name.toLowerCase() %>">
+            <div class="dashboard-status-label"><span class="dashboard-status-dot" aria-hidden="true"></span><span><%= status.name %></span><strong><%= status.total %></strong></div>
+            <div class="dashboard-status-track" aria-hidden="true"><span style="width:<%= statusPercent %>%"></span></div>
+          </div>
+        <% }) %>
+      </div>
+    <% } else { %>
+      <%- include('../partials/empty',{title:'Belum ada data pesanan',description:'Status pesanan akan tampil setelah kamu membuat pesanan.'}) %>
+    <% } %>
+  </section>
+</div>
+<div class="dashboard-content-grid section"><section class="panel dashboard-panel dashboard-orders-panel"><div class="section-header dashboard-panel-heading"><h2>Pesanan terbaru</h2><a href="/orders">Lihat semua</a></div><div class="stack-list dashboard-order-list"><% orders.forEach(o=>{ %><a class="list-card<%= o.is_sprintpedia?' sprintpedia-order-history-card':'' %>" href="/orders/<%= o.id %>"><% if(o.is_sprintpedia){ %><%- include('../partials/sprintpedia-order-history-item',{order:o}) %><% } else { %><div class="order-list-main"><% if(o.variant_icon_path || o.product_thumbnail_path){ %><img class="order-item-product-image" src="<%= assetUrl(publicAssetBucket,o.variant_icon_path || o.product_thumbnail_path) %>" alt="" width="44" height="44" loading="lazy" decoding="async"><% } %><div class="order-list-copy"><strong><%= o.order_number %></strong><span><%= o.is_dwigital ? (o.product_name + ' · ' + (o.variant_label || '')) : (o.variant_id ? (o.variant_label || o.product_name) : o.product_name) %> × <%= o.quantity %></span></div></div><div class="align-right"><span class="badge badge-<%= String(o.status||'').toLowerCase() %>"><%= labelOrderStatus(o.status) %></span><b><%= formatIDR(o.line_total) %></b></div><% } %></a><% }) %><% if(!orders.length){ %><%- include('../partials/empty',{title:'Belum ada pesanan',description:'Mulai dari katalog produk.'}) %><% } %><%- include('../partials/pagination',{
   pagination:ordersPagination,
   param:'page'
-}) %></div></div><div><div class="section-header"><h2>Aktivitas saldo</h2><a href="/history">Lihat Riwayat</a></div><div class="stack-list dashboard-balance-list"><% mutations.forEach(m=>{ %><div class="list-card"><div><strong><%= labelStatus(m.type) %></strong><button class="history-mutation-reference history-mutation-reference-copy"
+}) %></div></section><section class="panel dashboard-panel dashboard-wallet-panel"><div class="section-header dashboard-panel-heading"><h2>Aktivitas saldo</h2><a href="/history">Lihat Riwayat</a></div><div class="stack-list dashboard-balance-list"><% mutations.forEach(m=>{ %><div class="list-card"><div><strong><%= labelStatus(m.type) %></strong><button class="history-mutation-reference history-mutation-reference-copy"
         type="button"
         data-history-reference-copy
         data-copy-value="<%= m.reference || '' %>"
         aria-label="Salin ID lengkap <%= m.reference || '' %>"
         title="Ketuk untuk menyalin ID lengkap"
-        <%= m.reference ? '' : 'disabled' %>><%= String(m.reference || '—').length > 27 ? String(m.reference).slice(0, 27) + '...' : (m.reference || '—') %></button></div><div class="align-right"><b><%= formatIDR(m.amount) %></b><span><%= formatDate(m.created_at) %></span></div></div><% }) %><% if(!mutations.length){ %><%- include('../partials/empty',{title:'Belum ada transaksi',description:'Deposit atau pembelian akan tampil di sini.'}) %><% } %></div></div></div>
-<section class="section"><div class="section-header"><h2>Layanan pilihan</h2><a href="/services">Semua layanan</a></div><div class="service-grid"><% services.forEach(s=>{ %><article class="service-card"><div><div class="eyebrow"><%= s.category||'Layanan' %></div><h3><%= s.name %></h3><p><%= s.description||'Layanan Jyyr Store.' %></p></div><div class="service-footer"><b><%= formatIDR(s.price) %></b><a href="/services" class="text-link">Detail</a></div></article><% }) %></div></section>
+        <%= m.reference ? '' : 'disabled' %>><%= String(m.reference || '—').length > 27 ? String(m.reference).slice(0, 27) + '...' : (m.reference || '—') %></button></div><div class="align-right"><b><%= formatIDR(m.amount) %></b><span><%= formatDate(m.created_at) %></span></div></div><% }) %><% if(!mutations.length){ %><%- include('../partials/empty',{title:'Belum ada transaksi',description:'Deposit atau pembelian akan tampil di sini.'}) %><% } %><%- include('../partials/pagination',{
+          pagination:mutationsPagination,
+          param:'walletPage',
+          label:'Pagination aktivitas saldo'
+        }) %></div></section></div>
 <section class="section dashboard-information-section">
   <div class="panel dashboard-information-panel">
     <div class="dashboard-information-heading">

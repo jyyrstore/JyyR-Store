@@ -590,6 +590,70 @@ async function listOrdersForStatusPoll({limit=100}={}){
   return result.rows;
 }
 
+async function getPlatformOrderStatistics(platformKey){
+  const result=await query(
+    `select count(*)::integer total,
+       count(*) filter(where provider_status='Pending')::integer pending,
+       count(*) filter(where provider_status='Processing')::integer processing,
+       count(*) filter(where provider_status='Success')::integer success,
+       count(*) filter(where provider_status='Partial')::integer partial,
+       count(*) filter(where provider_status='Error')::integer error
+     from (
+       select coalesce(s.provider_status,case s.supplier_status
+         when 'pending' then 'Pending'
+         when 'processing' then 'Processing'
+         when 'completed' then 'Success'
+         when 'partial' then 'Partial'
+         when 'failed' then 'Error'
+         else null end) provider_status
+       from sprintpedia_orders s
+       join sprintpedia_catalog service on service.service_id=s.service_id
+       join sprintpedia_display_categories category
+         on category.provider_category=service.provider_category
+       where category.platform_key=$1
+         and s.supplier_order_id is not null
+         and s.submission_state in ('submitted','unknown')
+     ) provider_orders`,
+    [String(platformKey||'')]
+  );
+  const row=result.rows[0]||{};
+  return Object.fromEntries(['total','pending','processing','success','partial','error']
+    .map(key=>[key,Number(row[key]||0)]));
+}
+
+async function getRecentPlatformOrders(platformKey,{limit=3}={}){
+  const cap=Math.max(1,Math.min(10,Number(limit)||3));
+  const result=await query(
+    `select s.order_id,s.quantity,s.supplier_order_id,s.provider_status,
+       s.submitted_at,
+       greatest(extract(epoch from (now()-s.submitted_at)),0)::bigint order_age_seconds,
+       greatest(extract(epoch from (
+         case when s.provider_status in ('Success','Partial','Error')
+           then s.updated_at else now() end-s.submitted_at
+       )),0)::bigint process_seconds
+     from sprintpedia_orders s
+     join sprintpedia_catalog service on service.service_id=s.service_id
+     join sprintpedia_display_categories category
+       on category.provider_category=service.provider_category
+     where category.platform_key=$1
+       and s.supplier_order_id is not null
+       and s.submission_state in ('submitted','unknown')
+       and s.provider_status is not null
+       and s.submitted_at is not null
+     order by s.submitted_at desc,s.order_id desc
+     limit $2`,
+    [String(platformKey||''),cap]
+  );
+  return result.rows.map(row=>({
+    orderId:String(row.order_id),
+    supplierOrderId:String(row.supplier_order_id),
+    quantity:Number(row.quantity),
+    providerStatus:row.provider_status,
+    orderAgeSeconds:Number(row.order_age_seconds||0),
+    processSeconds:Number(row.process_seconds||0)
+  }));
+}
+
 async function listPaidOrdersPendingSubmission({limit=25}={}){
   const cap=Math.max(1,Math.min(100,Number(limit)||25));
   const result=await query(
@@ -605,4 +669,4 @@ async function listPaidOrdersPendingSubmission({limit=25}={}){
   return result.rows;
 }
 
-module.exports={...require('./sprintpedia-financial.repository'),createForOrder,createLocalOrder,markPaymentVerified,findForUser,claimSupplierSubmission,markSupplierSubmitted,markSubmissionUnknown,markSubmissionRejected,recoverStaleSupplierSubmissions,markSupplierPendingBalance,listPaidOrdersPendingBalance,refundExpiredPendingBalance,sprintpediaRefundAmount,updateSupplierStatus,listOrdersForStatusPoll,listPaidOrdersPendingSubmission};
+module.exports={...require('./sprintpedia-financial.repository'),createForOrder,createLocalOrder,markPaymentVerified,findForUser,claimSupplierSubmission,markSupplierSubmitted,markSubmissionUnknown,markSubmissionRejected,recoverStaleSupplierSubmissions,markSupplierPendingBalance,listPaidOrdersPendingBalance,refundExpiredPendingBalance,sprintpediaRefundAmount,updateSupplierStatus,listOrdersForStatusPoll,getPlatformOrderStatistics,getRecentPlatformOrders,listPaidOrdersPendingSubmission};

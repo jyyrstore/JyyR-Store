@@ -139,6 +139,36 @@ async function createApp() {
       .replace(/_/g, ' ')
       .replace(/(^|\s)\S/g, char => char.toUpperCase());
   };
+  const statusKey = value => String(value || '').trim().toUpperCase();
+  const orderStatusLabels = {
+    PENDING: 'Pending',
+    PAID: 'Success',
+    PROCESSING: 'Processing',
+    PARTIAL: 'Partial',
+    FAILED: 'Error',
+    ERROR: 'Error',
+    COMPLETED: 'Success',
+    SUCCESS: 'Success',
+    CANCELLED: 'Cancelled',
+    EXPIRED: 'Expired',
+    REFUNDED: 'Refund'
+  };
+  const paymentStatusLabels = {
+    PENDING: 'Pending',
+    PAID: 'Success',
+    PROCESSING: 'Processing',
+    FAILED: 'Error',
+    ERROR: 'Error',
+    COMPLETED: 'Success',
+    SUCCESS: 'Success',
+    CANCELLED: 'Cancelled',
+    EXPIRED: 'Expired',
+    REFUNDED: 'Refund'
+  };
+  app.locals.labelOrderStatus = value =>
+    orderStatusLabels[statusKey(value)] || app.locals.labelStatus(value);
+  app.locals.labelPaymentStatus = value =>
+    paymentStatusLabels[statusKey(value)] || app.locals.labelStatus(value);
   app.locals.isConfigured = isConfigured();
   app.locals.publicAssetBucket = env.PUBLIC_ASSET_BUCKET;
   function normalizeSocialUrl(value){

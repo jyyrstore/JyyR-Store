@@ -52,9 +52,7 @@
 <body data-view="<%= view || '' %>" data-user-id="<%= currentUser?.id || '' %>">
 <%
   const showPageChrome = ['/', '/store', '/orders', '/deposit', '/profile']
-    .includes(String(req.path || '/').replace(/\/+$/, '') || '/') ||
-    String(req.path||'').startsWith('/store/sprintpedia/')||
-    String(req.path||'').startsWith('/store/ssm-panel-');
+    .includes(String(req.path || '/').replace(/\/+$/, '') || '/');
 %>
   <% if (view !== 'pages/configuration' && !String(view||'').startsWith('pages/auth')) { %>
     <%- include('partials/header') %>
@@ -64,7 +62,7 @@
         <main class="main-content" id="main-content">
           <%- include(view) %>
         </main>
-        <%- include('partials/footer') %>
+        <%- include('partials/footer', { showBottomNav: showPageChrome }) %>
       </div>
     <% if (showPageChrome) { %>
       <%- include('partials/bottom-nav') %>

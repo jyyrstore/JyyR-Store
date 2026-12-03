@@ -62,8 +62,8 @@ const paymentServiceFee = isBuatQris
     <div class="summary-row">
       <span>Hasil webhook Sandbox</span>
       <b><%= sandboxResult === 'PAID'
-        ? 'Berhasil diterima (simulasi)'
-        : labelStatus(sandboxResult) %></b>
+        ? 'Payment successful (simulation)'
+        : labelPaymentStatus(sandboxResult) %></b>
     </div>
   <% } %>
   <div class="summary-row">

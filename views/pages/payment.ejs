@@ -1,20 +1,20 @@
 <% const paymentMode=String(payment.raw_reference?.paymentMode || (payment.raw_reference?.isTest===true ? 'SANDBOX' : 'LIVE')).toUpperCase(); %>
 <% const sandboxResult=String(payment.raw_reference?._sandboxResult||'').toUpperCase(); %>
 <% const paymentDisplayStatus=paymentMode==='SANDBOX' && sandboxResult ? sandboxResult : payment.status; %>
-<% const paymentDisplayLabel=paymentMode==='SANDBOX' && sandboxResult ? (sandboxResult==='PAID' ? 'Berhasil (simulasi)' : labelStatus(sandboxResult)) : labelStatus(payment.status); %>
+<% const paymentDisplayLabel=paymentMode==='SANDBOX' && sandboxResult ? (sandboxResult==='PAID' ? 'Payment successful (simulation)' : labelPaymentStatus(sandboxResult)) : labelPaymentStatus(payment.status); %>
 <% const isBuatQris=String(payment.provider||'').toLowerCase()==='buatqris'; %>
 <% const paymentBaseAmount=Number(payment.amount ?? 0); %>
 <% const paymentTotalAmount=isBuatQris ? Number(payment.raw_reference?.totalAmount ?? payment.raw_reference?.total_amount ?? payment.amount ?? 0) : Number(payment.amount ?? 0); %>
 <% const paymentServiceFee=isBuatQris ? Math.max(0, paymentTotalAmount-paymentBaseAmount) : 0; %>
 <section class="page-shell narrow"><div class="page-header"><div><h1><%- icon('qris', 'icon payment-status-qris', 'QRIS') %></h1></div><span
   class="badge badge-<%= String(paymentDisplayStatus||'').toLowerCase() %>"
-  data-label-pending="<%= labelStatus('PENDING') %>"
-  data-label-processing="<%= labelStatus('PROCESSING') %>"
-  data-label-paid="<%= labelStatus('PAID') %>"
-  data-label-failed="<%= labelStatus('FAILED') %>"
-  data-label-expired="<%= labelStatus('EXPIRED') %>"
-  data-label-refunded="<%= labelStatus('REFUNDED') %>"
-  data-label-cancelled="<%= labelStatus('CANCELLED') %>"
+  data-label-pending="<%= labelPaymentStatus('PENDING') %>"
+  data-label-processing="<%= labelPaymentStatus('PROCESSING') %>"
+  data-label-paid="<%= labelPaymentStatus('PAID') %>"
+  data-label-failed="<%= labelPaymentStatus('FAILED') %>"
+  data-label-expired="<%= labelPaymentStatus('EXPIRED') %>"
+  data-label-refunded="<%= labelPaymentStatus('REFUNDED') %>"
+  data-label-cancelled="<%= labelPaymentStatus('CANCELLED') %>"
 ><%= paymentDisplayLabel %></span></div>
 <% const buatqrisImage = payment.raw_reference?.qr_url || payment.raw_reference?.qris_image || null; %>
 <% const providerPaymentUrl = payment.raw_reference?.paymentUrl || payment.raw_reference?.payment_url || null; %>

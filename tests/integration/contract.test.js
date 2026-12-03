@@ -163,7 +163,7 @@ test('customer page titles use consistent contextual icons',()=>{
   );
 });
 
-test('homepage moves Service and New Information to authenticated dashboard',()=>{
+test('dashboard retains public information without the removed service section',()=>{
   const homeStart=page.indexOf('async function home(');
   const storeStart=page.indexOf('async function store(',homeStart);
   const dashboardStart=page.indexOf('async function dashboard(');
@@ -178,13 +178,13 @@ test('homepage moves Service and New Information to authenticated dashboard',()=
   assert.equal(homeController.includes('services.list(true)'),false);
   assert.equal(homeController.includes('infoRepo.listPublic()'),false);
 
-  assert.ok(dashboardController.includes('services.list(true)'));
+  assert.equal(dashboardController.includes('services.list(true)'),false);
   assert.ok(dashboardController.includes('infoRepo.listPublic()'));
   assert.ok(dashboardController.includes('announcements:announcements.slice(0,5)'));
 
   assert.equal(homeView.includes('<h2>Service</h2>'),false);
   assert.equal(homeView.includes('<h2>New Information</h2>'),false);
-  assert.ok(dashboardView.includes('<h2>Layanan pilihan</h2>'));
+  assert.equal(dashboardView.includes('<h2>Layanan pilihan</h2>'),false);
   assert.ok(dashboardView.includes('<h2 id="dashboard-information-title">Informasi</h2>'));
   assert.ok(dashboardView.includes("icon('interface-user-circle-circle-geometric','icon dashboard-greeting-icon')"));
   assert.ok(dashboardView.indexOf("icon('interface-user-circle-circle-geometric','icon dashboard-greeting-icon')") < dashboardView.indexOf('Halo,'));
@@ -234,7 +234,11 @@ test('top-order adds authenticated customer ranking and preserves product rankin
   const styleStart=styles.indexOf(marker);
 
   assert.ok(styleStart>=0);
-  const leaderboardStyles=styles.slice(styleStart);
+  const styleEnd=styles.indexOf('/*',styleStart+marker.length);
+  const leaderboardStyles=styles.slice(
+    styleStart,
+    styleEnd>=0?styleEnd:undefined
+  );
 
   assert.ok(repository.includes('async function topcustomers()'));
   assert.ok(repository.includes('sum(o.total)::bigint as total_spent'));
@@ -400,7 +404,11 @@ test('dashboard information uses timeline markup and global theme tokens',()=>{
   const styleStart=styles.indexOf(marker);
 
   assert.ok(styleStart>=0);
-  const timelineStyles=styles.slice(styleStart);
+  const styleEnd=styles.indexOf('/*',styleStart+marker.length);
+  const timelineStyles=styles.slice(
+    styleStart,
+    styleEnd>=0?styleEnd:undefined
+  );
 
   for(const className of [
     'dashboard-information-panel',
@@ -3884,7 +3892,7 @@ test('mobile bottom navigation matches the floating dark capsule design', () => 
     /href="\/store"[\s\S]*?Toko[\s\S]*?href="\/orders"[\s\S]*?Pesanan[\s\S]*?href="\/"[\s\S]*?Beranda[\s\S]*?href="\/deposit"[\s\S]*?Wallet[\s\S]*?href="\/profile"[\s\S]*?Profil/
   );
   assert.match(styles, /border-radius:25px/);
-  assert.match(styles, /backdrop-filter:blur\(24px\) saturate\(140%\)/);
+  assert.match(styles, /backdrop-filter:blur\(16px\) saturate\(140%\)/);
   assert.match(styles, /\.bottom-nav \.bottom-item\[href="\/"\]::before/);
   assert.match(
     styles,

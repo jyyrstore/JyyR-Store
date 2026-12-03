@@ -127,6 +127,7 @@ const pageRouter=express.Router();
 pageRouter.get('/',asyncHandler(page.home));
 pageRouter.get('/store',asyncHandler(page.store));
 pageRouter.get('/store/dwigital/:type/:productId',asyncHandler(page.dwigitalProductDetail));
+pageRouter.get('/ssm-panel/cara-pemesanan',asyncHandler(page.sprintpediaOrderingGuide));
 pageRouter.get('/store/ssm-panel-:platformSlug',asyncHandler(page.sprintpediaProductDetail));
 pageRouter.get('/store/sprintpedia/:categoryKey',asyncHandler(page.sprintpediaProductDetail));
 pageRouter.get('/product/:slug',asyncHandler(page.productDetail));

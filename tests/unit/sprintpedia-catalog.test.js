@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
+const fs=require('node:fs');
 const {
   classifySprintpediaProviderCategory,
   sortSprintpediaDisplayGroups,
@@ -15,6 +16,21 @@ const service={
   price:'10000',min:'100',max:'10000',description:'Super Fast',
   cancel:true,refill:true,refill_days:30,avg_time:'-'
 };
+
+test('SSM Panel ordering guide is linked from the platform panel and has a public route',()=>{
+  const detail=fs.readFileSync('views/pages/sprintpedia-product-detail.ejs','utf8');
+  const guide=fs.readFileSync('views/pages/sprintpedia-ordering-guide.ejs','utf8');
+  const routes=fs.readFileSync('src/routes/index.js','utf8');
+  const controller=fs.readFileSync('src/controllers/page.controller.js','utf8');
+  assert.match(detail,/href="\/ssm-panel\/cara-pemesanan"/);
+  assert.match(detail,/icon\('help-circle','icon'\)/);
+  assert.match(routes,/pageRouter\.get\('\/ssm-panel\/cara-pemesanan',asyncHandler\(page\.sprintpediaOrderingGuide\)\)/);
+  assert.match(controller,/function sprintpediaOrderingGuide\(req,res\)/);
+  assert.match(guide,/Langkah-langkah membuat pesanan baru/);
+  assert.match(guide,/Ketentuan membuat pesanan baru/);
+  assert.match(guide,/Wajib untuk Instagram Followers/);
+  assert.match(guide,/Penting untuk Reseller JYYR-STORE/);
+});
 
 test('maps known platform names and keeps unknown categories for owner review',()=>{
   assert.equal(classifyPlatform('Instagram Followers'),'instagram');
@@ -332,7 +348,7 @@ test('Sprintpedia descriptions preserve provider text, separate notes, and place
   assert.match(client,/setAttribute\('aria-expanded',String\(!expanded\)\)/);
   assert.match(client,/descriptionToggle\.textContent=expanded\?'Lihat Selengkapnya':'Ciutkan'/);
   assert.doesNotMatch(client,/description\.innerHTML|description\.reverse\(/);
-  assert.match(css,/\.sprintpedia-order-description>\.sprintpedia-description-toggle\s*\{[^}]*width:100%[^}]*box-sizing:border-box/s);
+  assert.match(css,/\.sprintpedia-order-description>\.sprintpedia-description-toggle\s*\{[^}]*width:calc\(100% \+ var\(--space-3\) \+ var\(--space-3\)\)[^}]*box-sizing:border-box/s);
   assert.match(css,/\.sprintpedia-order-limit-button\s*\{[^}]*border-radius:var\(--radius-md\)/s);
   assert.match(client,/minButton\?\.addEventListener\('click'/);
   assert.match(client,/maxButton\?\.addEventListener\('click'/);

@@ -128,14 +128,14 @@
           <div class="panel"><div class="section-header"><div><h2>Deposit & Pengguna Baru</h2><p class="muted">Deposit sukses dan pertumbuhan user.</p></div></div><div class="chart-wrap"><canvas id="owner-growth-chart" height="260"></canvas></div></div>
           <%
             const orderStatusDefinitions = [
-              { key: 'PENDING', label: 'Menunggu' },
-              { key: 'PAID', label: 'Berhasil' },
-              { key: 'PROCESSING', label: 'Diproses' },
-              { key: 'COMPLETED', label: 'Selesai' },
-              { key: 'FAILED', label: 'Gagal' },
-              { key: 'CANCELLED', label: 'Dibatalkan' },
-              { key: 'EXPIRED', label: 'Kedaluwarsa' },
-              { key: 'REFUNDED', label: 'Dikembalikan' }
+              { key: 'PENDING', label: 'Pending' },
+              { key: 'PAID', label: 'Success' },
+              { key: 'PROCESSING', label: 'Processing' },
+              { key: 'COMPLETED', label: 'Success' },
+              { key: 'FAILED', label: 'Error' },
+              { key: 'CANCELLED', label: 'Cancelled' },
+              { key: 'EXPIRED', label: 'Expired' },
+              { key: 'REFUNDED', label: 'Refund' }
             ];
             const orderStatusCounts = new Map(
               (analytics.status || []).map(item => [
@@ -1699,4 +1699,4 @@ const mk=(id,type,data,chartOptions={})=>{const c=document.getElementById(id);if
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <% } %>
 
-<% function dataKeys(s){ const map={orders:['order_number','username','total','status'],payments:['reference','order_number','username','amount','status'],deposits:['reference','username','amount','status']}; return map[s]||['id']; } function formatCell(row,k){ let v=row[k]; if(k==='price'||k==='amount'||k==='balance'||k==='total'||k==='revenue') return formatIDR(v); if(k==='status') return labelStatus(v); if(k==='created_at') return formatDate(v); if(typeof v==='object'&&v) return JSON.stringify(v); return v??'—'; } %>
+<% function dataKeys(s){ const map={orders:['order_number','username','total','status'],payments:['reference','order_number','username','amount','status'],deposits:['reference','username','amount','status']}; return map[s]||['id']; } function formatCell(row,k){ let v=row[k]; if(k==='price'||k==='amount'||k==='balance'||k==='total'||k==='revenue') return formatIDR(v); if(k==='status') return ownerSection==='orders'?labelOrderStatus(v):['payments','deposits'].includes(ownerSection)?labelPaymentStatus(v):labelStatus(v); if(k==='created_at') return formatDate(v); if(typeof v==='object'&&v) return JSON.stringify(v); return v??'—'; } %>

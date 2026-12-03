@@ -1,11 +1,16 @@
 <section class="page-shell">
   <% const cartItemCount=(cart.items||[]).reduce((sum,item)=>sum+Number(item.quantity||0),0); %>
-  <div class="page-header">
+  <div class="cart-layout">
+  <div class="cart-primary-column">
+  <div class="panel cart-page-panel">
+  <div class="page-header cart-panel-header">
     <div>
 
-      <h1>Keranjang <span class="muted small">(<%= cartItemCount %> item)</span></h1>
+      <h1 class="page-title-with-icon"><%- icon('cart','icon page-title-icon') %><span>Keranjang</span></h1>
       <p>Periksa produk sebelum lanjut ke pembayaran.</p>
     </div>
+    <div class="cart-header-side">
+    <span class="cart-item-count">(<%= cartItemCount %> item)</span>
     <div class="cart-header-actions">
       <a href="/store" class="button button-secondary">Lanjut belanja</a>
       <% if(cart.items.length){ %>
@@ -16,15 +21,16 @@
         >Kosongkan keranjang</button>
       <% } %>
     </div>
+    </div>
   </div>
 
-  <div class="cart-layout">
     <div class="stack-list">
       <% cart.items.forEach(i=>{ %>
         <article
-          class="cart-item"
+          class="cart-item-swipe"
           data-cart-item="<%= i.id %>"
         >
+          <div class="cart-item">
           <% if(i.variant_id && i.variant_icon_path){ %>
             <img
               src="<%= assetUrl(publicAssetBucket,i.variant_icon_path) %>"
@@ -41,13 +47,16 @@
             </div>
           <% } %>
 
-          <div class="cart-main">
-            <a href="/product/<%= i.slug %>">
-              <strong><%= i.name %></strong>
-            </a>
+          <div class="cart-item-content">
+            <div class="cart-main">
+              <a href="/product/<%= i.slug %>">
+                <strong><%= i.name %></strong>
+              </a>
+            </div>
 
-            <% if(i.variant_label){ %><span class="muted small"><%= i.variant_label %></span><% } %>
-            <span><%= formatIDR(i.price) %> / item</span>
+            <span class="cart-category-badge"><%= i.category_parent_name || i.category_name || 'Produk lainnya' %></span>
+
+            <% if(i.variant_label){ %><span class="cart-variant muted small"><%= i.variant_label %></span><% } else { %><span class="cart-variant muted small">-</span><% } %>
 
             <div class="quantity">
               <button
@@ -66,16 +75,17 @@
                 type="button"
               ><%- icon('plus') %></button>
             </div>
-          </div>
 
-          <div class="align-right">
-            <b data-cart-line-total><%= formatIDR(i.lineTotal) %></b>
+            <b class="cart-line-total" data-cart-line-total><%= formatIDR(i.lineTotal) %></b>
+          </div>
+          </div>
+          <div class="cart-item-actions" role="group" aria-label="Aksi untuk <%= i.name %>">
             <button
-              class="icon-button danger"
+              class="button cart-item-remove-button"
               data-cart-remove="<%= i.id %>"
-              aria-label="Hapus"
+              aria-label="Hapus <%= i.name %> dari keranjang"
               type="button"
-            ><%- icon('trash') %></button>
+            ><%- icon('trash') %><span>Hapus</span></button>
           </div>
         </article>
       <% }) %>
@@ -89,6 +99,27 @@
         }) %>
       <% } %>
     </div>
+
+  <div class="cart-summary-section">
+      <div class="eyebrow">Ringkasan pesanan</div>
+
+      <div class="summary-row">
+        <span>Subtotal</span>
+        <strong data-cart-summary-total><%= formatIDR(cart.total) %></strong>
+      </div>
+
+      <% if(cart.items.length){ %>
+        <a class="button button-primary button-block" href="/checkout" data-cart-checkout>
+          Lanjut ke pembayaran
+        </a>
+      <% } else { %>
+        <button class="button button-primary button-block" type="button" disabled>
+          Lanjut ke pembayaran
+        </button>
+      <% } %>
+  </div>
+  </div>
+
 
 
       <section class="recipient-contact-card">
@@ -212,24 +243,8 @@
             </div>
           </form>
         </section>
+        </div>
 
-<aside class="summary-card">
-      <div class="eyebrow">Ringkasan pesanan</div>
 
-      <div class="summary-row">
-        <span>Subtotal</span>
-        <strong data-cart-summary-total><%= formatIDR(cart.total) %></strong>
-      </div>
-
-      <% if(cart.items.length){ %>
-        <a class="button button-primary button-block" href="/checkout" data-cart-checkout>
-          Lanjut ke pembayaran
-        </a>
-      <% } else { %>
-        <button class="button button-primary button-block" type="button" disabled>
-          Lanjut ke pembayaran
-        </button>
-      <% } %>
-    </aside>
   </div>
 </section>

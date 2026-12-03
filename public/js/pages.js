@@ -257,7 +257,7 @@
         avgTime.hidden=!hasAverage;
         if(avgTimeValue)avgTimeValue.textContent=hasAverage?avg:'';
       }
-      const hasAdditional=Boolean(additionalLines.some(line=>line.trim())||visibleNotes.length||hasAverage);
+      const hasAdditional=Boolean(additionalLines.some(line=>line.trim())||visibleNotes.length||hasAverage||descriptionExtra?.querySelector('.sprintpedia-order-statistics'));
       if(descriptionToggle)descriptionToggle.hidden=!hasAdditional;
     }
 

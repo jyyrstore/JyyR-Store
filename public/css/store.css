@@ -1294,6 +1294,361 @@
   flex-wrap:wrap;
 }
 
+body[data-view="pages/cart"] .cart-page-panel > .cart-summary-section .summary-row > span{
+  font-weight:700;
+}
+body[data-view="pages/cart"] .cart-page-panel > .cart-summary-section{
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+  padding-top:16px;
+  border-top:2px solid var(--border-strong,var(--border));
+}
+body[data-view="pages/cart"] .cart-page-panel > .cart-summary-section .summary-row{
+  padding:12px 14px;
+  border:1px solid rgba(var(--primary-rgb),.18);
+  border-radius:var(--radius-md);
+  background:rgba(var(--primary-rgb),.10);
+}
+body[data-view="pages/cart"] .cart-layout{
+  grid-template-columns:minmax(0,1fr);
+}
+body[data-view="pages/cart"] .cart-page-panel{
+  position:relative;
+  display:grid;
+  gap:16px;
+  padding:clamp(16px,2vw,22px);
+  border-radius:var(--radius-lg);
+}
+
+body[data-view="pages/cart"] .cart-primary-column{
+  display:grid;
+  align-content:start;
+  gap:16px;
+  min-width:0;
+}
+
+body[data-view="pages/cart"] .cart-primary-column .recipient-contact-card{
+  margin-top:0;
+}
+
+body[data-view="pages/cart"] .cart-panel-header{
+  align-items:flex-start;
+  gap:8px;
+  margin:0;
+  padding-bottom:14px;
+  border-bottom:2px solid var(--border-strong,var(--border));
+}
+
+body[data-view="pages/cart"] .cart-panel-header h1{
+  margin:0 0 6px;
+  font-size:clamp(20px,2.4vw,26px);
+}
+
+body[data-view="pages/cart"] .cart-panel-header p{
+  margin:0;
+  color:var(--muted);
+  line-height:1.5;
+}
+
+body[data-view="pages/cart"] .cart-header-side{
+  display:grid;
+  justify-items:end;
+  gap:8px;
+  min-width:0;
+  padding-top:28px;
+}
+
+body[data-view="pages/cart"] .cart-item-count{
+  position:absolute;
+  top:16px;
+  right:clamp(16px,2vw,22px);
+  z-index:1;
+  display:inline-flex;
+  align-items:center;
+  width:max-content;
+  max-width:100%;
+  padding:5px 10px;
+  border:1px solid rgba(var(--success-rgb),.26);
+  border-radius:var(--radius-full);
+  color:var(--success-text);
+  background:rgba(var(--success-rgb),.08);
+  font-size:12px;
+  font-weight:700;
+  line-height:1.2;
+}
+
+body[data-view="pages/cart"] .cart-item{
+  position:relative;
+}
+
+body[data-view="pages/cart"] .cart-item>img,
+body[data-view="pages/cart"] .cart-item>.cart-thumb{
+  height:auto;
+  min-height:0;
+  aspect-ratio:4 / 5;
+  align-self:start;
+  object-fit:cover;
+}
+
+body[data-view="pages/cart"] .cart-item{
+  grid-template-columns:78px minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  align-items:stretch;
+  padding-block:8px 2px;
+}
+
+body[data-view="pages/cart"] .cart-item-content{
+  display:grid;
+  grid-column:2;
+  grid-row:1;
+  grid-template-columns:minmax(0,1fr) max-content;
+  grid-template-rows:auto auto auto;
+  align-items:center;
+  column-gap:12px;
+  row-gap:0;
+  min-width:0;
+  align-self:start;
+}
+
+body[data-view="pages/cart"] .cart-main{
+  display:grid;
+  grid-column:1;
+  grid-row:1;
+  gap:3px;
+  min-width:0;
+  margin-bottom:6px;
+}
+
+body[data-view="pages/cart"] .cart-main a,
+body[data-view="pages/cart"] .cart-main strong{
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+
+body[data-view="pages/cart"] .cart-line-total{
+  grid-column:1;
+  grid-row:3;
+  align-self:center;
+  min-width:0;
+  overflow-wrap:anywhere;
+  transform:translateY(-14px);
+}
+
+body[data-view="pages/cart"] .cart-item-content .cart-variant{
+  grid-column:1;
+  grid-row:2;
+  min-width:0;
+  overflow-wrap:anywhere;
+  transform:translateY(-14px);
+}
+
+body[data-view="pages/cart"] .cart-item-content .quantity{
+  grid-column:2;
+  grid-row:2;
+  justify-self:end;
+  align-self:center;
+  white-space:nowrap;
+  margin:0;
+}
+
+body[data-view="pages/cart"] .cart-category-badge{
+  position:static;
+  grid-column:2;
+  grid-row:1;
+  display:inline-flex;
+  align-items:center;
+  justify-self:end;
+  max-inline-size:100%;
+  min-width:0;
+  overflow-wrap:anywhere;
+  margin-bottom:6px;
+  padding:4px 9px;
+  border:1px solid rgba(var(--primary-rgb),.22);
+  border-radius:var(--radius-full);
+  color:var(--primary-2);
+  background:rgba(var(--primary-rgb),.08);
+  font-size:11px;
+  font-weight:700;
+  line-height:1.25;
+  text-align:end;
+  overflow-wrap:anywhere;
+}
+
+body[data-view="pages/cart"] .cart-header-actions{
+  justify-content:flex-end;
+}
+
+body[data-view="pages/cart"] .cart-header-actions > a[href="/store"]{
+  color:var(--primary-2);
+  border-color:rgba(var(--primary-rgb),.26);
+  background:rgba(var(--primary-rgb),.08);
+}
+
+body[data-view="pages/cart"] .cart-header-actions > a[href="/store"]:hover{
+  border-color:rgba(var(--primary-rgb),.42);
+  background:rgba(var(--primary-rgb),.14);
+}
+
+body[data-view="pages/cart"] .cart-header-actions .cart-clear-button,
+body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]{
+  color:var(--error-text);
+  border-color:rgba(var(--error-rgb),.28);
+  background:rgba(var(--error-rgb),.08);
+}
+
+body[data-view="pages/cart"] .cart-header-actions .cart-clear-button:hover,
+body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]:hover{
+  color:var(--error-text);
+  border-color:rgba(var(--error-rgb),.44);
+  background:rgba(var(--error-rgb),.15);
+}
+
+body[data-view="pages/cart"] .cart-item [data-cart-plus],
+body[data-view="pages/cart"] .cart-item [data-cart-plus]:hover{
+  color:var(--primary-2);
+  border-color:rgba(var(--primary-rgb),.28);
+  background:rgba(var(--primary-rgb),.08);
+}
+
+body[data-view="pages/cart"] .cart-item [data-cart-minus],
+body[data-view="pages/cart"] .cart-item [data-cart-minus]:hover{
+  color:var(--error-text);
+  border-color:rgba(var(--error-rgb),.28);
+  background:rgba(var(--error-rgb),.08);
+}
+
+body[data-view="pages/cart"] .cart-item-swipe{
+  display:grid;
+  grid-template-columns:100% max-content;
+  overflow-x:auto;
+  overscroll-behavior-x:chain;
+  scroll-snap-type:x mandatory;
+  scrollbar-width:none;
+  border-radius:var(--radius-md);
+}
+
+body[data-view="pages/cart"] .cart-item-swipe::-webkit-scrollbar{display:none}
+
+body[data-view="pages/cart"] .cart-item-swipe>.cart-item{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  scroll-snap-align:start;
+}
+
+body[data-view="pages/cart"] .cart-item-actions{
+  display:flex;
+  align-items:center;
+  width:108px;
+  box-sizing:border-box;
+  padding:8px;
+  border-radius:var(--radius-md);
+  background:rgba(var(--error-rgb),.08);
+  scroll-snap-align:end;
+}
+
+body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]{
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  gap:4px;
+  padding:6px;
+  border:1px solid transparent;
+  border-radius:var(--radius-md);
+  color:var(--error-text);
+  background:transparent;
+}
+
+body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove] > .icon{
+  width:24px;
+  height:24px;
+  max-width:24px;
+  max-height:24px;
+}
+
+body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove] > span{
+  margin:0;
+  font-size:14px;
+  font-weight:700;
+  line-height:1.2;
+}
+
+body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]:hover{
+  border-color:transparent;
+  color:var(--error-text);
+  background:transparent;
+}
+
+@media(max-width:760px){
+  body[data-view="pages/cart"] .cart-item{
+    position:relative;
+    grid-template-columns:56px minmax(0,1fr);
+    grid-template-rows:auto;
+    align-items:stretch;
+    padding:8px 12px 2px;
+  }
+
+  body[data-view="pages/cart"] .cart-item-content{
+    grid-row:1;
+  }
+
+  body[data-view="pages/cart"] .cart-item>img,
+  body[data-view="pages/cart"] .cart-item>.cart-thumb{
+    grid-column:1;
+    grid-row:1;
+    align-self:start;
+    width:56px;
+    height:auto;
+    aspect-ratio:4 / 5;
+    min-height:0;
+    object-fit:cover;
+  }
+
+  body[data-view="pages/cart"] .cart-item>.cart-thumb{
+    display:grid;
+    place-items:center;
+  }
+
+  body[data-view="pages/cart"] .cart-item>.align-right{
+    position:static;
+    grid-column:2;
+    grid-row:2;
+    display:flex;
+    flex-direction:row;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    width:100%;
+    min-width:0;
+    min-height:0;
+    margin:8px 0 0;
+    padding-block-start:0;
+    pointer-events:auto;
+  }
+
+  body[data-view="pages/cart"] .cart-item>.align-right [data-cart-line-total]{
+    position:static;
+    inset:auto;
+  }
+
+  body[data-view="pages/cart"] .cart-item>.align-right .quantity{
+    margin:0;
+  }
+
+  body[data-view="pages/cart"] .cart-panel-header{
+    align-items:flex-start;
+  }
+
+  body[data-view="pages/cart"] .cart-header-side{
+    width:100%;
+    padding-top:0;
+  }
+}
+
 .cart-clear-button{
   color:var(--muted-strong);
 }
@@ -1953,6 +2308,9 @@
 
 .home-page > .section.home-category-section{
   margin-top:28px;
+}
+.home-page > .section.home-category-group{
+  margin-top:2px;
 }
 
 .home-page > .section + .section:not(.home-category-section) .section-header{
@@ -2955,6 +3313,18 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
 .store-sprintpedia-catalog>.page-header{
   margin-bottom:4px;
 }
+.store-sprintpedia-catalog>.page-header .page-title-icon{
+  width:34px;
+  height:34px;
+  max-width:34px;
+  max-height:34px;
+  flex-basis:34px;
+}
+.store-sprintpedia-catalog .sprintpedia-platform-header .category-inline-icon{
+  width:32px;
+  height:32px;
+  flex-basis:32px;
+}
 .store-sprintpedia-catalog>.page-header .page-title-with-icon{
   margin:0;
   line-height:1.2;
@@ -3025,10 +3395,98 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   margin-bottom:var(--space-4);
   min-width:0;
 }
+.sprintpedia-platform-filter-heading{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-width:0;
+}
 .sprintpedia-platform-filter h1{
+  flex:1 1 170px;
+  min-width:0;
   margin:0;
   font-size:clamp(19px,2.5vw,24px);
   line-height:1.3;
+}
+.sprintpedia-order-guide-link{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  flex:0 0 auto;
+  min-height:36px;
+  height:36px;
+  padding:0 10px;
+  border-color:var(--primary);
+  background:var(--primary);
+  color:#fff;
+  font-size:12px;
+  text-decoration:none;
+}
+.sprintpedia-order-guide-link:hover{
+  border-color:var(--primary-2);
+  background:var(--primary-2);
+  color:#fff;
+}
+.sprintpedia-order-guide-link .icon{
+  width:18px;
+  height:18px;
+}
+.sprintpedia-guide-page{
+  --sprintpedia-guide-space:clamp(20px,4vw,32px);
+}
+.sprintpedia-guide-content{
+  display:grid;
+  gap:var(--sprintpedia-guide-space);
+  padding:clamp(20px,4vw,36px);
+  border-radius:var(--radius-lg);
+  line-height:1.75;
+}
+.sprintpedia-guide-section{
+  min-width:0;
+}
+.sprintpedia-guide-section + .sprintpedia-guide-section{
+  padding-top:var(--sprintpedia-guide-space);
+  border-top:1px solid var(--border);
+}
+.sprintpedia-guide-section h1,
+.sprintpedia-guide-section h2{
+  margin:0 0 12px;
+  font-size:clamp(18px,2.5vw,21px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+}
+.sprintpedia-guide-section h3{
+  margin:20px 0 6px;
+  font-size:16px;
+}
+.sprintpedia-guide-section p{
+  margin:0 0 12px;
+  color:var(--muted-strong);
+}
+.sprintpedia-guide-section ol,
+.sprintpedia-guide-section ul{
+  display:grid;
+  gap:9px;
+  margin:0;
+  padding-left:24px;
+  color:var(--muted-strong);
+}
+.sprintpedia-guide-section li{
+  padding-left:3px;
+  overflow-wrap:anywhere;
+}
+.sprintpedia-guide-section li::marker{
+  color:var(--primary-2);
+  font-weight:800;
+}
+.sprintpedia-guide-callout{
+  padding:20px;
+  border:1px solid rgba(var(--accent-rgb),.3);
+  border-radius:var(--radius-md);
+  background:rgba(var(--accent-rgb),.07);
 }
 .sprintpedia-platform-filter-card{
   box-sizing:border-box;
@@ -3349,6 +3807,123 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
 .sprintpedia-order-description [data-sprintpedia-avg-time]:not([hidden]) h4{
   margin-top:0;
 }
+.sprintpedia-order-statistics{
+  margin-top:var(--space-3);
+  padding-top:var(--space-3);
+  border-top:1px solid var(--border);
+}
+.sprintpedia-order-statistics h4{
+  margin:0 0 var(--space-2);
+}
+.sprintpedia-recent-orders{
+  margin-top:var(--space-3);
+  padding-top:var(--space-3);
+  border-top:1px solid var(--border);
+}
+.sprintpedia-recent-orders h4{
+  margin:0 0 var(--space-2);
+}
+.sprintpedia-recent-order-list{
+  display:grid;
+  gap:8px;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.sprintpedia-recent-order{
+  position:relative;
+  display:grid;
+  gap:3px;
+  min-width:0;
+  padding:8px 10px 8px 16px;
+  border-radius:var(--radius-sm);
+  background:rgba(var(--success-rgb),.045);
+  color:var(--muted-strong);
+  font-size:12px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.sprintpedia-recent-order::before{
+  position:absolute;
+  top:8px;
+  bottom:8px;
+  left:6px;
+  width:3px;
+  border-radius:var(--radius-full);
+  background:var(--success);
+  content:"";
+}
+.sprintpedia-recent-order-age{
+  color:var(--muted);
+}
+.sprintpedia-recent-order>span>strong{
+  color:var(--text);
+  font-weight:700;
+}
+.sprintpedia-recent-order-quantity{
+  display:inline-block;
+  margin-left:4px;
+  padding:1px 8px;
+  border:1px solid rgba(63,125,220,.42);
+  border-radius:var(--radius-sm);
+  background:rgba(25,72,145,.30);
+  color:#fff;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+}
+.sprintpedia-recent-orders-empty{
+  padding:8px 0;
+  color:var(--muted);
+  font-size:12px;
+}
+.sprintpedia-order-stat-list{
+  display:grid;
+  gap:6px;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.sprintpedia-order-stat{
+  display:grid;
+  grid-template-columns:minmax(112px,.8fr) minmax(0,1.2fr);
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+.sprintpedia-order-stat>span{
+  display:inline-flex;
+  justify-content:center;
+  width:100%;
+  max-width:100%;
+  box-sizing:border-box;
+  padding:4px 10px;
+  border:1px solid var(--stat-border);
+  border-radius:var(--radius-full);
+  background:var(--stat-background);
+  color:var(--stat-color);
+  font-size:11px;
+  font-weight:800;
+  line-height:1.3;
+}
+.sprintpedia-order-stat>strong{
+  min-width:0;
+  color:var(--text);
+  font-size:12px;
+  font-weight:700;
+  line-height:1.4;
+  text-align:right;
+  overflow-wrap:anywhere;
+}
+.sprintpedia-order-stat-pending{--stat-color:var(--warning-text);--stat-border:rgba(var(--warning-rgb),.28);--stat-background:rgba(var(--warning-rgb),.10)}
+.sprintpedia-order-stat-processing{--stat-color:var(--info-text);--stat-border:rgba(var(--info-rgb),.28);--stat-background:rgba(var(--info-rgb),.10)}
+.sprintpedia-order-stat-success{--stat-color:var(--success-text);--stat-border:rgba(var(--success-rgb),.28);--stat-background:rgba(var(--success-rgb),.10)}
+.sprintpedia-order-stat-partial{--stat-color:var(--muted-strong);--stat-border:rgba(var(--overlay-rgb),.14);--stat-background:rgba(var(--overlay-rgb),.06)}
+.sprintpedia-order-stat-error{--stat-color:var(--error-text);--stat-border:rgba(var(--error-rgb),.28);--stat-background:rgba(var(--error-rgb),.10)}
+
+@media(max-width:440px){
+  .sprintpedia-order-stat{grid-template-columns:minmax(96px,.75fr) minmax(0,1.25fr);gap:8px}
+  .sprintpedia-order-stat>span{padding-inline:8px}
+}
 .sprintpedia-order-description [data-sprintpedia-description] p,
 .sprintpedia-order-description [data-sprintpedia-description-extra]>p,
 .sprintpedia-order-description [data-sprintpedia-avg-time] p{
@@ -3377,14 +3952,24 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
 }
 .sprintpedia-order-description>.sprintpedia-description-toggle{
   display:flex;
-  width:100%;
+  width:calc(100% + var(--space-3) + var(--space-3));
   align-items:center;
   justify-content:center;
   min-height:44px;
   box-sizing:border-box;
-  margin-top:var(--space-3);
+  margin:var(--space-3) calc(0px - var(--space-3)) calc(0px - var(--space-3));
   padding:10px 14px;
+  border:1px solid rgba(var(--primary-rgb),.24);
+  border-radius:0 0 var(--radius-md) var(--radius-md);
+  background:rgba(var(--primary-rgb),.14);
+  color:var(--primary-2);
   white-space:normal;
+}
+.sprintpedia-order-description>.sprintpedia-description-toggle:hover{
+  background:rgba(var(--primary-rgb),.19);
+}
+.sprintpedia-order-description>.sprintpedia-description-toggle[hidden]{
+  display:none;
 }
 .sprintpedia-description-toggle:focus-visible{
   outline:2px solid var(--focus);
@@ -3439,6 +4024,9 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   display:none;
 }
 .sprintpedia-order-payment-option{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
   display:flex;
   align-items:center;
   gap:var(--space-2);
@@ -3446,11 +4034,26 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   width:100%;
   min-height:78px;
   padding:var(--space-2) var(--space-3);
-  border:1px solid var(--border);
-  border-radius:var(--radius-md);
+  border:1px solid rgba(var(--primary-rgb),.28);
+  border-radius:var(--radius-lg);
+  background:linear-gradient(115deg,rgba(var(--primary-rgb),.12),transparent 68%),var(--surface);
   color:var(--text);
   font-size:13px;
   font-weight:700;
+}
+.sprintpedia-order-payment-option::after{
+  position:absolute;
+  z-index:-1;
+  top:-86px;
+  right:-18px;
+  width:180px;
+  aspect-ratio:1;
+  border:1px solid rgba(var(--primary-rgb),.18);
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(var(--primary-rgb),.1) 0 53%,transparent 54%);
+  box-shadow:0 0 0 16px rgba(var(--primary-rgb),.045),0 0 0 32px rgba(var(--primary-rgb),.025);
+  content:"";
+  pointer-events:none;
 }
 .sprintpedia-payment-icon{
   width:40px;
@@ -3499,7 +4102,7 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
 }
 .sprintpedia-order-payment-option:has(input:checked){
   border-color:var(--focus);
-  background:rgba(var(--accent-rgb),.08);
+  background:linear-gradient(115deg,rgba(var(--primary-rgb),.18),transparent 68%),var(--surface);
 }
 .sprintpedia-order-payment-option.is-unavailable{
   opacity:.55;

@@ -4,10 +4,20 @@
 <% const initialAmount=Number(initialService?.initial_price_quote?.customerTotal); %>
 <% const initialWalletAvailable=Boolean(currentUser&&sprintpediaPlatform.wallet_ready&&initialService?.orderable&&Number.isSafeInteger(initialAmount)&&Number.isSafeInteger(sprintpediaPlatform.wallet_balance)&&sprintpediaPlatform.wallet_balance>=initialAmount); %>
 <% const initialQrisAvailable=Boolean(currentUser&&sprintpediaPlatform.buatqris_available&&initialService?.orderable&&Number.isSafeInteger(initialAmount)&&initialAmount>=sprintpediaPlatform.buatqris_minimum_amount&&initialAmount<=sprintpediaPlatform.buatqris_maximum_amount); %>
+<% const orderStatistics=sprintpediaPlatform.order_statistics||{}; %>
+<% const formatOrderPercent=count=>Number(orderStatistics.total)>0?`${(Number(count||0)/Number(orderStatistics.total)*100).toLocaleString('en-US',{maximumFractionDigits:2})}%`:'0%'; %>
+<% const formatOrderAge=seconds=>{ const value=Math.max(0,Math.floor(Number(seconds)||0)); if(value<60)return 'Baru saja'; const units=[[31536000,'tahun'],[2592000,'bulan'],[86400,'hari'],[3600,'jam'],[60,'menit']]; const [size,label]=units.find(([unit])=>value>=unit)||units[units.length-1]; return `${Math.floor(value/size).toLocaleString('id-ID')} ${label} yang lalu`; }; %>
+<% const formatProcessTime=seconds=>{ const value=Math.max(0,Math.floor(Number(seconds)||0)); const hours=Math.floor(value/3600); const minutes=Math.floor((value%3600)/60); const remainingSeconds=value%60; return `${hours.toLocaleString('id-ID')} Jam ${minutes} Menit ${remainingSeconds} Detik`; }; %>
 <% const platformRows=Array.from({length:3},()=>[]); sprintpediaPlatform.platforms.forEach((platform,index)=>platformRows[index%3].push(platform)); %>
 <section class="page-shell narrow sprintpedia-order-page<%= currentUser?' has-bottom-nav':'' %>" data-sprintpedia-order-page data-platform-key="<%= sprintpediaPlatform.category_key %>" data-checkout-prerequisites="<%= sprintpediaPlatform.checkout_prerequisites?'true':'false' %>" data-logged-in="<%= currentUser?'true':'false' %>" data-buatqris-ready="<%= sprintpediaPlatform.buatqris_available?'true':'false' %>" data-buatqris-minimum-amount="<%= sprintpediaPlatform.buatqris_minimum_amount %>" data-buatqris-maximum-amount="<%= sprintpediaPlatform.buatqris_maximum_amount %>" data-wallet-ready="<%= sprintpediaPlatform.wallet_ready?'true':'false' %>" data-wallet-balance="<%= sprintpediaPlatform.wallet_balance??'' %>">
   <nav class="panel sprintpedia-platform-filter" aria-labelledby="sprintpedia-platform-filter-heading">
-    <h1 id="sprintpedia-platform-filter-heading">Platform Layanan</h1>
+    <div class="sprintpedia-platform-filter-heading">
+      <h1 id="sprintpedia-platform-filter-heading">Platform Layanan</h1>
+      <a class="button button-secondary sprintpedia-order-guide-link" href="/ssm-panel/cara-pemesanan">
+        <%- icon('help-circle','icon') %>
+        <span>Cara Pemesanan</span>
+      </a>
+    </div>
     <div class="sprintpedia-platform-filter-card">
       <div class="sprintpedia-platform-filter-options">
         <% platformRows.forEach(row=>{ %>
@@ -109,10 +119,35 @@
               <h4 data-sprintpedia-notes-heading>Catatan</h4>
               <ul data-sprintpedia-notes-list></ul>
             </section>
-            <section data-sprintpedia-avg-time hidden>
-              <h4>Estimasi provider:</h4>
-              <p data-sprintpedia-avg-time-value><%= initialService?.avg_time||'' %></p>
-            </section>
+          <section class="sprintpedia-provider-average" data-sprintpedia-avg-time hidden>
+            <h4>Estimasi provider:</h4>
+            <p data-sprintpedia-avg-time-value><%= initialService?.avg_time||'' %></p>
+          </section>
+          <section class="sprintpedia-order-statistics" aria-labelledby="sprintpedia-order-statistics-heading">
+            <h4 id="sprintpedia-order-statistics-heading">Statistik Pesanan</h4>
+            <ul class="sprintpedia-order-stat-list">
+              <li class="sprintpedia-order-stat sprintpedia-order-stat-pending"><span>Pending</span><strong><%= formatOrderPercent(orderStatistics.pending) %> (<%= Number(orderStatistics.pending||0).toLocaleString('id-ID') %> pesanan)</strong></li>
+              <li class="sprintpedia-order-stat sprintpedia-order-stat-processing"><span>Processing</span><strong><%= formatOrderPercent(orderStatistics.processing) %> (<%= Number(orderStatistics.processing||0).toLocaleString('id-ID') %> pesanan)</strong></li>
+              <li class="sprintpedia-order-stat sprintpedia-order-stat-success"><span>Success</span><strong><%= formatOrderPercent(orderStatistics.success) %> (<%= Number(orderStatistics.success||0).toLocaleString('id-ID') %> pesanan)</strong></li>
+              <li class="sprintpedia-order-stat sprintpedia-order-stat-partial"><span>Partial</span><strong><%= formatOrderPercent(orderStatistics.partial) %> (<%= Number(orderStatistics.partial||0).toLocaleString('id-ID') %> pesanan)</strong></li>
+              <li class="sprintpedia-order-stat sprintpedia-order-stat-error"><span>Error</span><strong><%= formatOrderPercent(orderStatistics.error) %> (<%= Number(orderStatistics.error||0).toLocaleString('id-ID') %> pesanan)</strong></li>
+            </ul>
+          </section>
+          <section class="sprintpedia-recent-orders" aria-labelledby="sprintpedia-recent-orders-heading">
+            <h4 id="sprintpedia-recent-orders-heading">Pesanan Terakhir</h4>
+            <ul class="sprintpedia-recent-order-list">
+              <% (sprintpediaPlatform.recent_provider_orders||[]).forEach(order=>{ %>
+                <li class="sprintpedia-recent-order">
+                  <span class="sprintpedia-recent-order-age"><%= formatOrderAge(order.orderAgeSeconds) %></span>
+                  <span><strong>Waktu Proses:</strong> <%= formatProcessTime(order.processSeconds) %></span>
+                  <span><strong>Jumlah Pesanan:</strong> <b class="sprintpedia-recent-order-quantity"><%= Number(order.quantity||0).toLocaleString('id-ID') %></b></span>
+                </li>
+              <% }) %>
+              <% if(!(sprintpediaPlatform.recent_provider_orders||[]).length){ %>
+                <li class="sprintpedia-recent-orders-empty">Belum ada pesanan provider.</li>
+              <% } %>
+            </ul>
+          </section>
           </div>
           <button class="button button-secondary sprintpedia-description-toggle" type="button" aria-expanded="false" aria-controls="sprintpedia-description-extra" data-sprintpedia-description-toggle hidden>Lihat Selengkapnya</button>
         </div>

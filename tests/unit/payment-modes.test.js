@@ -114,7 +114,7 @@ test('Sandbox callback gives Owner test access without real stock or revenue sid
   assert.ok(sandbox.includes('stockAndRevenueSideEffectsSuppressed:true'));
   assert.match(analytics,/payment_method is distinct from 'SANDBOX'/i);
   assert.match(service,/'SANDBOX'\s*&&/);
-  assert.match(page,/Berhasil diterima \(simulasi\)/);
+  assert.match(page,/Payment successful \(simulation\)/);
 });
 
 test('Production Sandbox requires an explicit opt-in',()=>{

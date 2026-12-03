@@ -3,7 +3,7 @@
   <div class="sprintpedia-order-history-copy">
     <div class="sprintpedia-order-history-row">
       <strong><%= order.order_number %></strong>
-      <span class="badge badge-<%= String(order.status||'').toLowerCase() %>"><%= labelStatus(order.status) %></span>
+      <span class="badge badge-<%= String(order.status||'').toLowerCase() %>"><%= labelOrderStatus(order.status) %></span>
     </div>
     <div class="sprintpedia-order-history-row">
       <span class="sprintpedia-order-history-platform"><%= order.sprintpedia_platform_name||order.product_name %></span>

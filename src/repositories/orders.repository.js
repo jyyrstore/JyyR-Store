@@ -58,6 +58,48 @@ async function countForUser(userId){
   );
 }
 
+async function dashboardChartsForUser(userId){
+  const [statusResult,revenueResult]=await Promise.all([
+    query(
+      `select status,count(*)::int as total
+       from orders
+       where user_id=$1
+       group by status
+       order by count(*) desc,status asc`,
+      [userId]
+    ),
+    query(
+      `with months as (
+         select generate_series(
+           date_trunc('month',now())-interval '5 months',
+           date_trunc('month',now()),
+           interval '1 month'
+         ) as month_start
+       ), revenue as (
+         select date_trunc('month',paid_at) as month_start,
+                sum(total)::bigint as amount
+         from orders
+         where user_id=$1
+           and paid_at>=date_trunc('month',now())-interval '5 months'
+           and paid_at<date_trunc('month',now())+interval '1 month'
+           and status in ('PAID','PROCESSING','PARTIAL','COMPLETED')
+         group by date_trunc('month',paid_at)
+       )
+       select months.month_start,
+              coalesce(revenue.amount,0)::bigint as amount
+       from months
+       left join revenue using(month_start)
+       order by months.month_start`,
+      [userId]
+    )
+  ]);
+
+  return {
+    statuses:statusResult.rows,
+    revenue:revenueResult.rows
+  };
+}
+
 
 async function listItemsForUser(userId,{limit=50,offset=0}={}){
   const lim=safeLimit(limit,50);
@@ -357,6 +399,7 @@ async function countAdmin(filters={}){
 module.exports={
   listForUser,
   countForUser,
+  dashboardChartsForUser,
   listItemsForUser,
   countItemsForUser,
   findForUser,

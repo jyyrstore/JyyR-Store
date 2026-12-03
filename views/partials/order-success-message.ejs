@@ -8,7 +8,7 @@ const currentOrderStatus = typeof sprintpediaOrder!=='undefined'&&sprintpediaOrd
 <div class="order-success-message" role="status">
   <h1>
     <span class="order-success-icon" aria-hidden="true"><%- icon('shop-twotone') %></span>
-    <span>ORDER <%= labelStatus(currentOrderStatus).toUpperCase() %> ✓</span>
+    <span><%= labelOrderStatus(currentOrderStatus).toUpperCase() %> ✓</span>
   </h1>
   <p>Status pesanan diperbarui mengikuti proses pesanan Anda.</p>
 </div>

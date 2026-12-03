@@ -1,11 +1,9 @@
 <section class="page-shell">
-  <div class="page-header">
-    <div>
-
+  <div class="panel store-filter-panel">
+    <div class="store-filter-panel-header">
       <h1 class="page-title-with-icon"><%- icon('shop-twotone','icon page-title-icon') %><span>Katalog produk</span></h1>
-      <p><%= total %> produk tersedia. Gunakan filter untuk mempersempit pilihan.</p>
+      <p>Gunakan filter untuk mempersempit pilihan.</p>
     </div>
-  </div>
 
   <%
     const activeFilters = [
@@ -117,6 +115,7 @@
     <% if(activeFilterCount){ %>
       <a href="/store">Hapus filter</a>
     <% } %>
+  </div>
   </div>
 
   <% if(items.length){ %>
