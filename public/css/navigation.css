@@ -153,3 +153,14 @@
     animation:none!important;
   }
 }
+
+.sidebar [data-logout]{
+  background:rgba(var(--error-rgb),.10);
+  border-color:rgba(var(--error-rgb),.22);
+  color:var(--error-text);
+}
+
+.sidebar [data-logout]:hover{
+  background:rgba(var(--error-rgb),.16);
+  border-color:rgba(var(--error-rgb),.32);
+}

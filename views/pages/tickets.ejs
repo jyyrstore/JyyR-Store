@@ -1,23 +1,6 @@
 <section class="page-shell messages-page tickets-page">
   <div class="messages-shell">
 
-    <header class="messages-header tickets-header">
-      <div class="messages-header-title">
-
-        <h1 class="page-title-with-icon"><%- icon('user-headset-outline','icon page-title-icon') %><span>Tiket bantuan</span></h1>
-        <p>Lihat status dan lanjutkan penanganan tiket bantuanmu.</p>
-      </div>
-
-      <button
-        class="button button-primary"
-        type="button"
-        data-open-ticket-form
-      >
-        <%- icon('plus') %>
-        Buat Tiket
-      </button>
-    </header>
-
     <section class="messages-panel" aria-label="Daftar tiket bantuan">
 
       <div class="messages-panel-top">
@@ -28,7 +11,15 @@
           </div>
         </div>
 
-        <label class="messages-search" aria-label="Cari tiket">
+        <button
+          class="button button-primary tickets-create-button"
+          type="button"
+          data-open-ticket-form
+        >
+          <%- icon('plus') %>
+          Buat Tiket
+        </button>
+        <label class="messages-search tickets-search" aria-label="Cari tiket">
           <%- icon('search', 'messages-search-icon') %>
           <input
             type="search"

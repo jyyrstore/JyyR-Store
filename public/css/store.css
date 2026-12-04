@@ -2186,6 +2186,16 @@ body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]:hover{
   margin-top:16px;
 }
 
+.home-page .hero-actions .button-secondary{
+  background:rgba(var(--primary-rgb),.12);
+  border-color:rgba(var(--primary-rgb),.35);
+}
+
+.home-page .hero-actions .button-secondary:hover{
+  background:rgba(var(--primary-rgb),.2);
+  border-color:rgba(var(--primary-rgb),.5);
+}
+
 .home-trust-labels li{
   display:inline-flex;
   align-items:center;
@@ -2422,9 +2432,10 @@ body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]:hover{
   align-items:center;
   justify-content:center;
   box-sizing:border-box;
-  border:1px solid var(--border);
+  border:1px solid #b8d9f4;
   border-radius:var(--radius-md);
-  background:var(--input-bg);
+  background:#f1f6fa;
+  color:#172b3d;
 }
 
 .recipient-dial-code strong{
@@ -2441,10 +2452,10 @@ body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]:hover{
   justify-content:space-between;
   gap:10px;
   box-sizing:border-box;
-  border:1px solid var(--border);
+  border:1px solid #b8d9f4;
   border-radius:var(--radius-md);
-  background:var(--input-bg);
-  color:var(--text);
+  background:#f1f6fa;
+  color:#172b3d;
   font:inherit;
   font-weight:700;
   text-align:left;
@@ -2455,13 +2466,15 @@ body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]:hover{
 }
 
 .recipient-country-trigger:hover{
-  border-color:var(--border-strong);
-  background:var(--input-country-hover-bg);
+  border-color:#91c5ef;
+  background:#f1f6fa;
 }
 
+.recipient-country-trigger:focus,
 .recipient-country-trigger:focus-visible{
-  outline:2px solid var(--focus);
-  outline-offset:-2px;
+  border:2px solid #168bff;
+  outline:none;
+  box-shadow:none;
 }
 
 .recipient-country-trigger>span:first-child{
@@ -3637,7 +3650,7 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
 .sprintpedia-service-search-menu:not([hidden]){
   position:absolute;
   z-index:20;
-  top:calc(100% - 1px);
+  top:calc(100% - 2px);
   right:0;
   left:0;
   max-height:min(260px,40vh);
@@ -3701,6 +3714,7 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   min-height:44px;
   padding-block:8px;
   text-align:left;
+  border-width:2px;
 }
 .sprintpedia-order-select [data-jyyr-select-label]{
   overflow:visible;
@@ -3724,6 +3738,8 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   left:0;
   width:100%;
   max-height:min(260px,40vh);
+  border-width:2px;
+  border-color:#168bff !important;
   border-top-left-radius:0;
   border-top-right-radius:0;
   transform-origin:top center;

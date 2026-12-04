@@ -89,7 +89,7 @@
 
 :root[data-theme="light"]{
   color-scheme:light;
-  --bg:#E8E8E8;
+  --bg:#f1f6fa;
   --surface:#FCFCFC;
   --surface-raised:#EBEBED;
   --deep:#FFFFFF;

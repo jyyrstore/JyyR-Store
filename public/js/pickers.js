@@ -101,7 +101,7 @@
     const viewportBottom=viewportTop+viewportHeight;
 
     const edge=8;
-    const gap=7;
+    const gap=-2;
 
     const width=Math.min(
       Math.max(160,rect.width),

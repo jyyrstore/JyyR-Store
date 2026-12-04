@@ -124,8 +124,6 @@ test('customer page titles use consistent contextual icons',()=>{
     ['views/pages/delivery.ejs','archive-box-arrow-down','Produk Saya'],
     ['views/pages/history.ejs','dialog-history','Riwayat aktivitas'],
     ['views/pages/deposit.ejs','wallet-plus','Isi Saldo'],
-    ['views/pages/messages.ejs','mail-check','Pesan'],
-    ['views/pages/tickets.ejs','user-headset-outline','Tiket bantuan'],
     ['views/pages/notifications.ejs','bell','Notifikasi'],
     ['views/pages/services.ejs','layanan','Layanan'],
     ['views/pages/faq.ejs','help-circle','Pertanyaan yang sering diajukan'],
@@ -161,6 +159,14 @@ test('customer page titles use consistent contextual icons',()=>{
     styles,
     /\.page-title-with-icon>\.page-title-icon\s*\{[^}]*width:24px;[^}]*height:24px;/s
   );
+});
+
+test('messages and tickets pages omit their removed page headers',()=>{
+  for(const file of ['views/pages/messages.ejs','views/pages/tickets.ejs']){
+    const view=fs.readFileSync(path.join(root,file),'utf8');
+    assert.doesNotMatch(view,/<header class="messages-header/);
+    assert.match(view,/<section class="messages-panel/);
+  }
 });
 
 test('dashboard retains public information without the removed service section',()=>{
