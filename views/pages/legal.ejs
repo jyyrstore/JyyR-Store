@@ -1,4 +1,5 @@
-<section class="page-shell prose-page">
+<section class="page-shell prose-page <%= ['dmca','privacy','terms'].includes(legalKey) ? 'legal-reading-page' : '' %>">
+  <% if(!['dmca','privacy','terms'].includes(legalKey)){ %>
   <div class="page-header">
     <div>
       <div class="eyebrow">Jyyr Store</div>
@@ -6,20 +7,58 @@
       <p>Kebijakan publik untuk penggunaan aplikasi store.</p>
     </div>
   </div>
+  <% } %>
 
-  <div class="panel">
+  <div class="panel <%= ['dmca','privacy','terms'].includes(legalKey) ? 'legal-reading-content' : '' %>">
     <% if(legalKey==='privacy'){ %>
-      <h2>Data &amp; Privacy</h2>
-      <p>Data account, order, payment, delivery, ticket, login history, dan aktivitas diproses untuk menjalankan layanan dan kontrol keamanan. Credential server tidak dikirim ke browser.</p>
+      <h2 class="legal-reading-title">Kebijakan Privasi</h2>
+      <p class="legal-reading-subtitle">Kebijakan publik untuk penggunaan aplikasi store.</p>
+      <p class="legal-reading-lead">Jyyr Store menggunakan informasi yang diperlukan untuk mengelola akun, memproses pesanan produk digital dan layanan, mencatat pembayaran, mengirim pembaruan, serta membantu menjaga keamanan website.</p>
+
+      <h3>Informasi yang diproses</h3>
+      <p>Informasi dapat mencakup data akun seperti nama pengguna dan alamat email, serta informasi profil yang Anda isi. Saat menggunakan store, sistem juga mencatat detail pesanan, status pembayaran dan pengiriman, aktivitas Deposit Wallet, serta pesan yang Anda kirim melalui dukungan atau tiket.</p>
+      <p>Untuk menjaga akun dan mendiagnosis gangguan, sistem dapat memproses catatan teknis seperti alamat IP, informasi browser atau perangkat, waktu aktivitas, dan riwayat autentikasi. Jangan mengirimkan kata sandi atau informasi rahasia pembayaran melalui tiket dukungan.</p>
+
+      <h3>Bagaimana informasi digunakan</h3>
+      <p>Informasi digunakan untuk membuat dan mengamankan sesi akun, memproses pesanan dan pembayaran, meneruskan permintaan layanan digital kepada penyedia terkait, menampilkan riwayat transaksi, mengirim notifikasi, menangani pertanyaan, serta mendeteksi aktivitas yang berisiko atau melanggar ketentuan.</p>
+
+      <h3>Penyedia layanan</h3>
+      <p>Untuk menjalankan fitur website, informasi yang relevan dapat diproses oleh penyedia autentikasi dan penyimpanan data, payment gateway, atau penyedia produk dan layanan digital. Data yang diteruskan bergantung pada transaksi atau fitur yang Anda gunakan. Pemrosesan oleh penyedia tersebut juga dapat mengikuti kebijakan dan ketentuan mereka masing-masing.</p>
+
+      <h3>Penyimpanan dan keamanan</h3>
+      <p>Catatan akun, transaksi, dukungan, dan keamanan disimpan selama diperlukan untuk menyediakan layanan, menyelesaikan transaksi atau sengketa, serta memenuhi kewajiban operasional yang berlaku. Jyyr Store menerapkan pengamanan teknis dan pembatasan akses yang sesuai, tetapi tidak ada metode penyimpanan atau pengiriman data yang dapat dijamin aman sepenuhnya.</p>
+
+      <h3>Pengelolaan data dan pertanyaan</h3>
+      <p>Pastikan informasi akun dan detail pesanan yang Anda berikan tetap benar. Untuk pertanyaan atau permintaan terkait data akun, hubungi kami melalui fitur dukungan atau tiket di website. Sebagian catatan transaksi dan keamanan mungkin tetap disimpan ketika diperlukan untuk menyelesaikan transaksi, mencegah penyalahgunaan, atau menjaga catatan operasional.</p>
 
     <% } else if(legalKey==='terms'){ %>
-      <h2>Terms of Service</h2>
-      <p>Penggunaan store mencakup pembelian produk digital/service, penggunaan wallet, pembayaran, delivery, support, dan aturan konten yang berlaku.</p>
+      <h2 class="legal-reading-title">Ketentuan Layanan</h2>
+      <p class="legal-reading-subtitle">Kebijakan publik untuk penggunaan aplikasi store.</p>
+      <p class="legal-reading-lead">Ketentuan ini menjelaskan penggunaan akun Jyyr Store, pembelian produk digital, pemesanan layanan, pembayaran, Deposit Wallet, pengiriman pesanan, dan dukungan pelanggan.</p>
+
+      <h3>Akun dan keamanan</h3>
+      <p>Gunakan informasi yang benar saat membuat dan memperbarui akun. Anda bertanggung jawab menjaga kerahasiaan kata sandi dan aktivitas yang berlangsung melalui akun Anda. Segera hubungi dukungan melalui website jika menemukan aktivitas yang tidak Anda kenali. Jangan membagikan akses akun kepada pihak lain.</p>
+
+      <h3>Pesanan, harga, dan pembayaran</h3>
+      <p>Periksa nama produk atau layanan, pilihan yang tersedia, harga, biaya, dan detail tujuan sebelum mengonfirmasi pesanan. Pesanan diproses setelah sistem menerima dan memverifikasi status pembayaran. Status dan riwayat pesanan dapat dilihat melalui akun. Waktu pemrosesan dapat berbeda bergantung pada jenis produk, penyedia layanan, dan kondisi teknis.</p>
+
+      <h3>Produk digital dan layanan</h3>
+      <p>Pastikan data yang diperlukan untuk pengiriman atau pelaksanaan layanan sudah benar. Produk digital atau layanan dari pihak ketiga dapat bergantung pada ketersediaan dan aturan penyedia terkait. Jangan gunakan layanan untuk aktivitas yang melanggar hukum, merugikan pihak lain, atau melanggar ketentuan penyedia tersebut.</p>
+
+      <h3>Deposit Wallet dan pengembalian dana</h3>
+      <p>Gunakan Deposit Wallet sesuai fitur dan informasi yang ditampilkan di website. Saldo dan mutasi transaksi mengikuti catatan sistem setelah transaksi diverifikasi. Permintaan pembatalan atau pengembalian dana ditinjau berdasarkan status transaksi dan ketentuan pada halaman <a href="/refund">Kebijakan Pengembalian Dana</a>; pengembalian tidak selalu tersedia untuk setiap pesanan.</p>
+
+      <h3>Penggunaan yang wajar</h3>
+      <p>Jangan menyalahgunakan pembayaran atau promosi, mengirim data pesanan yang menyesatkan, mencoba mengakses akun atau sistem tanpa izin, mengganggu operasional website, atau menghindari kontrol keamanan. Kami dapat membatasi fitur atau meninjau akun dan pesanan jika terdapat indikasi penyalahgunaan atau risiko keamanan.</p>
+
+      <h3>Dukungan dan perubahan layanan</h3>
+      <p>Jika mengalami kendala, hubungi kami melalui fitur dukungan atau tiket dan sertakan nomor pesanan serta penjelasan masalah. Ketersediaan produk, layanan, dan fitur dapat berubah untuk pemeliharaan atau mengikuti kondisi penyedia. Perubahan ketentuan akan ditampilkan di halaman ini dan berlaku sejak dipublikasikan.</p>
 
     <% } else if(legalKey==='dmca'){ %>
-      <h2>DMCA / Hak Cipta</h2>
+      <h2 class="legal-reading-title">DMCA / Hak Cipta</h2>
+      <p class="legal-reading-subtitle">Kebijakan publik untuk penggunaan aplikasi store.</p>
 
-      <p>
+      <p class="legal-reading-lead">
         Jyyr Store menghormati hak cipta dan menerima laporan mengenai dugaan
         pelanggaran hak cipta pada konten yang tersedia melalui layanan kami.
       </p>
@@ -62,7 +101,7 @@
       <p>Refund mengikuti status transaksi dan kemampuan provider pembayaran. Refund wallet dapat diproses server-side dengan reason dan audit log; gateway refund tidak dijalankan jika adapter provider belum memiliki kemampuan refund resmi.</p>
     <% } %>
 
-    <% if(legalKey!=='dmca'){ %>
+    <% if(legalKey==='refund'){ %>
       <p class="muted">Konten ini adalah baseline yang dapat ditinjau Owner sebelum production launch.</p>
     <% } %>
   </div>

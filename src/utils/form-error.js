@@ -63,6 +63,10 @@ function safeFormReturnPath(req) {
   }
 
   if (AUTH_FORM_PATHS.has(path)) {
+    if (path === '/auth/forgot-password') {
+      return '/auth/login';
+    }
+
     if (path === '/auth/login') {
       let requestedNext;
 

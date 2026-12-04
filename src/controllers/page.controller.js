@@ -1431,7 +1431,6 @@ async function register(req,res){
   success:req.query.success||''
  }));
 }
-async function forgotPassword(req,res){res.render('app',base(req,{view:'pages/auth',mode:'forgot',error:req.query.error||'',success:req.query.success||''}))}
 async function resetPassword(req,res){res.render('app',base(req,{view:'pages/auth',mode:'reset',error:req.query.error||'',success:req.query.success||''}))}
 async function authCallback(req,res,next){
  try{
@@ -1963,4 +1962,4 @@ function ownerPage(section){
     }catch(e){next(e)}
   }
 }
-module.exports={home,store,dwigitalProductDetail,sprintpediaProductDetail,sprintpediaOrderingGuide,productDetail,dashboard,cartPage,checkout,orders,orderDetail,history,deposit,profilePage,messagesPage,messageDetail,ownerMessageDetail,ownerTicketDetail,ticketsPage,ticketDetail,notificationsPage,servicesPage,topOrder,faq,security,legal,search,login,googleLogin,register,forgotPassword,resetPassword,authCallback,paymentStatus,delivery,ownerPage,configurationPage};
+module.exports={home,store,dwigitalProductDetail,sprintpediaProductDetail,sprintpediaOrderingGuide,productDetail,dashboard,cartPage,checkout,orders,orderDetail,history,deposit,profilePage,messagesPage,messageDetail,ownerMessageDetail,ownerTicketDetail,ticketsPage,ticketDetail,notificationsPage,servicesPage,topOrder,faq,security,legal,search,login,googleLogin,register,resetPassword,authCallback,paymentStatus,delivery,ownerPage,configurationPage};

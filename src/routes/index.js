@@ -278,7 +278,7 @@ pageRouter.post(
   })
 );
 
-pageRouter.get('/auth/forgot-password',asyncHandler(page.forgotPassword));
+pageRouter.get('/auth/forgot-password',(req,res)=>res.redirect('/auth/login'));
 pageRouter.get('/auth/reset-password',asyncHandler(page.resetPassword));
 
 pageRouter.post(
@@ -290,7 +290,7 @@ pageRouter.post(
       await require('../services/auth/auth.service')
         .sendPasswordReset(req.body.email);
       return res.redirect(
-        '/auth/forgot-password?success='+
+        '/auth/login?success='+
         encodeURIComponent(
           'Jika email terdaftar, instruksi reset password akan dikirim.'
         )
@@ -298,7 +298,7 @@ pageRouter.post(
     }catch(error){
       if(error?.expose && Number(error.status)<500){
         return res.redirect(
-          '/auth/forgot-password?error='+
+          '/auth/login?error='+
           encodeURIComponent('Permintaan reset gagal. Coba lagi.')
         );
       }

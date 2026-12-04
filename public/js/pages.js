@@ -2681,6 +2681,54 @@
     }
   });
 
+  const authForgotDialog=document.getElementById('auth-forgot-sheet');
+
+  if(
+    authForgotDialog&&
+    typeof HTMLDialogElement!=='undefined'&&
+    !('closedBy' in HTMLDialogElement.prototype)
+  ){
+    let pointerStartedOutside=false;
+    const pointerIsOutside=event=>{
+      const rect=authForgotDialog.getBoundingClientRect();
+      return event.clientX<rect.left||
+        event.clientX>rect.right||
+        event.clientY<rect.top||
+        event.clientY>rect.bottom;
+    };
+
+    authForgotDialog.addEventListener('pointerdown',event=>{
+      pointerStartedOutside=pointerIsOutside(event);
+    });
+    authForgotDialog.addEventListener('pointerup',event=>{
+      if(pointerStartedOutside&&pointerIsOutside(event)&&authForgotDialog.open){
+        authForgotDialog.close();
+      }
+      pointerStartedOutside=false;
+    });
+    authForgotDialog.addEventListener('pointercancel',()=>{
+      pointerStartedOutside=false;
+    });
+  }
+
+  document.addEventListener('click',event=>{
+    const opener=event.target.closest('[data-auth-forgot-open]');
+    if(opener){
+      event.preventDefault();
+      const dialog=document.getElementById('auth-forgot-sheet');
+      if(dialog&&!dialog.open){
+        dialog.showModal();
+      }
+      return;
+    }
+
+    const close=event.target.closest('[data-auth-forgot-close]');
+    if(close){
+      const dialog=close.closest('dialog');
+      if(dialog?.open)dialog.close();
+    }
+  });
+
   document.addEventListener('submit',async e=>{
     const form=e.target.closest('[data-ticket-create-form]');
     if(!form)return;
@@ -4749,12 +4797,14 @@ ${productPricingModesMarkup('FIXED')}
         }else if(type==='reset'){
           location.href='/auth/login?success='+
             encodeURIComponent('Password berhasil diperbarui. Silakan masuk kembali.');
-        }else{
+        }else if(type==='forgot'){
+          auth.closest('dialog')?.close();
+          auth.reset();
           toast.success(
-            type==='forgot'
-              ? 'Jika email terdaftar, instruksi reset password akan dikirim.'
-              : (result.message||'Request diterima.')
+            'Jika email terdaftar, instruksi reset password akan dikirim.'
           );
+        }else{
+          toast.success(result.message||'Request diterima.');
         }
       }catch(err){
         if(type==='login'&&err.code==='EMAIL_NOT_VERIFIED'){

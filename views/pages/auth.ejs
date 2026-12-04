@@ -1,5 +1,5 @@
 <% if(mode==='login' || mode==='register'){ %>
-<div class="auth-card auth-card-login">
+<div class="auth-card auth-card-login<%= mode==='login' ? ' auth-card-login-page' : '' %>">
   <section class="auth-login-aside">
     <div class="auth-login-topbar">
       <a class="brand auth-login-brand" href="/">
@@ -133,7 +133,15 @@
           <input type="checkbox" name="rememberMe" value="true">
           <span>Ingat saya</span>
         </label>
-        <a href="/auth/forgot-password">Lupa Password?</a>
+        <button
+          class="auth-forgot-trigger"
+          type="button"
+          data-auth-forgot-open
+          aria-haspopup="dialog"
+          aria-controls="auth-forgot-sheet"
+        >
+          Lupa Password?
+        </button>
       </div>
       <% } %>
 
@@ -141,6 +149,53 @@
         <%= mode==='register' ? 'Daftar' : 'Masuk' %>
       </button>
     </form>
+
+    <% if(mode==='login'){ %>
+    <dialog
+      class="auth-forgot-sheet"
+      id="auth-forgot-sheet"
+      aria-labelledby="auth-forgot-title"
+      closedby="any"
+    >
+      <div class="auth-forgot-sheet-header">
+        <span class="auth-forgot-sheet-handle" aria-hidden="true"></span>
+        <button
+          class="icon-button auth-forgot-sheet-close"
+          type="button"
+          data-auth-forgot-close
+          aria-label="Tutup panel reset password"
+        >
+          &times;
+        </button>
+        <h2 id="auth-forgot-title">Reset password</h2>
+        <p>Kami akan mengirim instruksi reset ke email akun Anda.</p>
+      </div>
+
+      <form
+        class="stack-form auth-login-form auth-forgot-form"
+        data-auth-form="forgot"
+        method="POST"
+        action="/auth/forgot-password"
+      >
+        <input type="hidden" name="_csrf" value="<%= csrfToken || '' %>">
+        <label class="field auth-login-field">
+          <input
+            type="email"
+            name="email"
+            autocomplete="email"
+            inputmode="email"
+            placeholder=" "
+            required
+            autofocus
+          >
+          <span class="auth-login-field-placeholder"><%- icon('envelope') %> Email</span>
+        </label>
+        <button type="submit" class="button button-primary button-block">
+          Kirim instruksi reset
+        </button>
+      </form>
+    </dialog>
+    <% } %>
 
     <% if(mode==='register'){ %>
     <section
@@ -301,7 +356,7 @@
       <% if(mode==='register' && verificationStep){ %>hidden<% } %>
     >
       <%- icon('shield-user-broken') %>
-      <span>Jangan bagikan password akun<br>&nbsp;&nbsp;&nbsp;Anda kepada orang lain.</span>
+      <span>Jangan bagikan password akun<br>&nbsp;Anda kepada orang lain.</span>
     </p>
   </section>
 </div>
@@ -327,53 +382,24 @@
     </div>
   <% } %>
 
-  <% if(mode==='forgot'){ %>
+  <h1>Password baru</h1>
 
-    <h1>Reset password</h1>
-    <p>Kami akan mengirim instruksi ke email akun.</p>
+  <form class="stack-form" data-auth-form="reset" method="POST" action="/auth/reset-password">
+    <input type="hidden" name="_csrf" value="<%= csrfToken || '' %>">
+    <label class="field">
+      <span>Password baru</span>
+      <input
+        type="password"
+        name="password"
+        minlength="8"
+        required
+      >
+    </label>
 
-    <form class="stack-form" data-auth-form="forgot" method="POST" action="/auth/forgot-password">
-      <input type="hidden" name="_csrf" value="<%= csrfToken || '' %>">
-      <label class="field">
-        <span>Email</span>
-        <input
-          type="email"
-          name="email"
-          required
-        >
-      </label>
-
-      <button type="submit" class="button button-primary button-block">
-        Kirim
-      </button>
-    </form>
-
-    <div class="auth-links">
-      <a href="/auth/login">Kembali ke login</a>
-    </div>
-
-  <% } else { %>
-
-    <h1>Password baru</h1>
-
-    <form class="stack-form" data-auth-form="reset" method="POST" action="/auth/reset-password">
-      <input type="hidden" name="_csrf" value="<%= csrfToken || '' %>">
-      <label class="field">
-        <span>Password baru</span>
-        <input
-          type="password"
-          name="password"
-          minlength="8"
-          required
-        >
-      </label>
-
-      <button type="submit" class="button button-primary button-block">
-        Simpan password
-      </button>
-    </form>
-
-  <% } %>
+    <button type="submit" class="button button-primary button-block">
+      Simpan password
+    </button>
+  </form>
 </div>
 
 <% } %>

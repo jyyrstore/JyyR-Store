@@ -298,6 +298,13 @@
   max-height:21px;
 }
 
+.notifications-page .notifications-panel-header .header-actions [data-notification-delete-all] > .icon{
+  width:18px;
+  height:18px;
+  max-width:18px;
+  max-height:18px;
+}
+
 @media(max-width:600px){
   .notifications-page .notifications-panel-header{
     gap:8px;
