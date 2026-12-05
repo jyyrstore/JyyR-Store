@@ -11,3 +11,8 @@
 - File uploads are memory-limited, type-checked, extension-checked, and stored under controlled server-generated paths.
 - Logs redact secrets and authentication material.
 - Sensitive owner actions are recorded in `activity_logs`.
+
+Provides domain-specific security guidance spanning auth/session protection, role/permission checks, RLS, rate limiting, CSRF, uploads/downloads, webhook verification, secret management, logging redaction, and owner controls.
+
+Acceptance requires threat modeling and tests before enabling production operations.
+

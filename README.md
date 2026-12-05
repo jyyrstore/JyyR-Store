@@ -22,7 +22,7 @@ npm test
 npm run verify
 npm run migrate
 npm run seed
-npm start
+npm run dev
 ```
 
 The local server is `http://localhost:3000` by default.
