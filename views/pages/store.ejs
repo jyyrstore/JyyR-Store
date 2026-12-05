@@ -109,10 +109,10 @@
   </form>
 
   <div class="filter-status" aria-live="polite">
-    <span>
-      <%= activeFilterCount ? `${activeFilterCount} filter aktif` : 'Menampilkan semua produk' %>
-    </span>
     <% if(activeFilterCount){ %>
+    <span>
+      <%= `${activeFilterCount} filter aktif` %>
+    </span>
       <a href="/store">Hapus filter</a>
     <% } %>
   </div>

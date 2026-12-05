@@ -131,6 +131,16 @@ function createSprintpediaClient(options={}){
     },
     orderSubmissionEnabled,
     async getRefillStatus(id){return post('refill_status',{id:String(id)});},
+    async requestRefill(id){
+      const orderId=String(id||'');
+      if(!/^\d+$/.test(orderId))throw providerError('SPRINTPEDIA_ORDER_IDS_INVALID','ID pesanan Sprintpedia tidak valid.',400);
+      return post('refill',{id:orderId});
+    },
+    async requestCancel(id){
+      const orderId=String(id||'');
+      if(!/^\d+$/.test(orderId))throw providerError('SPRINTPEDIA_ORDER_IDS_INVALID','ID pesanan Sprintpedia tidak valid.',400);
+      return post('cancel',{id:orderId});
+    },
     async createOrder(params={}){
       if(!orderRequestVerified){
         throw providerError('SPRINTPEDIA_ORDER_REQUEST_UNVERIFIED','Kontrak request order Sprintpedia belum diverifikasi.',503);

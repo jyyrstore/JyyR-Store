@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {calculateOrderPrice,validateOrderInput,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser,isSprintpediaQrisEligible,ensureSupplierCatalogFresh}=require('../../src/services/sprintpedia/order.service');
+const {calculateOrderPrice,validateOrderInput,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser,requestSupplierOrderAction,isSprintpediaQrisEligible,ensureSupplierCatalogFresh}=require('../../src/services/sprintpedia/order.service');
 const {BUATQRIS_MINIMUM_AMOUNT,BUATQRIS_MAXIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../src/config/payment');
 
 const primary={service_id:'25',provider_type:'primary',minimum_quantity:10,maximum_quantity:100,is_active:true,source_active:true,display_active:true};
@@ -27,6 +27,10 @@ test('order detail exposes the provider order ID above supplier status data',asy
   const supplierStatusRow=sprintpediaBlock.indexOf('Status supplier',providerIdRow);
   assert.ok(providerIdRow>=0&&supplierStatusRow>providerIdRow);
   assert.match(sprintpediaBlock,/<span>Produk<\/span>/);
+  assert.match(sprintpediaBlock,/showSprintpediaCancel=Boolean\(sprintpediaOrder\.cancel_eligible&&sprintpediaHasSupplierOrder&&!sprintpediaOrderSucceeded\)/);
+  assert.match(sprintpediaBlock,/showSprintpediaRefill=Boolean\(sprintpediaOrder\.refill_eligible&&sprintpediaHasSupplierOrder&&sprintpediaOrderSucceeded\)/);
+  assert.match(sprintpediaBlock,/data-sprintpedia-order-action="cancel"/);
+  assert.match(sprintpediaBlock,/data-sprintpedia-order-action="refill"/);
   assert.match(sprintpediaBlock,/hideProductAmount:true/);
   assert.match(sprintpediaBlock,/paymentMethodLabel:/);
   assert.match(sprintpediaBlock,/partials\/payment-details/);
@@ -37,6 +41,31 @@ test('order detail exposes the provider order ID above supplier status data',asy
   const paymentDetails=require('node:fs').readFileSync('views/partials/payment-details.ejs','utf8');
   assert.match(paymentDetails,/if\(typeof hideProductAmount===.undefined.\|\|!hideProductAmount\)/);
   assert.match(paymentDetails,/<span>Metode pembayaran<\/span>/);
+});
+
+test('supplier cancel requires service support and is blocked after Success',async()=>{
+  let cancelled=0;
+  const provider={requestCancel:async()=>{cancelled++;return {status:true};}};
+  const repository={findForUser:async()=>({user_id:'user-1',supplier_order_id:'2051607',submission_state:'submitted',cancel_eligible:true,supplier_status:'Processing'})};
+  await requestSupplierOrderAction({orderId:'local-order',userId:'user-1',action:'cancel',repository,provider});
+  assert.equal(cancelled,1);
+  repository.findForUser=async()=>({user_id:'user-1',supplier_order_id:'2051607',submission_state:'submitted',cancel_eligible:false,supplier_status:'Processing'});
+  await assert.rejects(requestSupplierOrderAction({orderId:'local-order',userId:'user-1',action:'cancel',repository,provider}),{code:'SPRINTPEDIA_CANCEL_UNAVAILABLE'});
+  repository.findForUser=async()=>({user_id:'user-1',supplier_order_id:'2051607',submission_state:'submitted',cancel_eligible:true,supplier_status:'Success'});
+  await assert.rejects(requestSupplierOrderAction({orderId:'local-order',userId:'user-1',action:'cancel',repository,provider}),{code:'SPRINTPEDIA_CANCEL_UNAVAILABLE'});
+  assert.equal(cancelled,1);
+});
+
+test('supplier refill requires service support',async()=>{
+  let refilled=0;
+  const provider={requestRefill:async()=>{refilled++;return {status:true};}};
+  const repository={findForUser:async()=>({user_id:'user-1',supplier_order_id:'2051607',submission_state:'submitted',refill_eligible:true,supplier_status:'Success'})};
+  await requestSupplierOrderAction({orderId:'local-order',userId:'user-1',action:'refill',repository,provider});
+  repository.findForUser=async()=>({user_id:'user-1',supplier_order_id:'2051607',submission_state:'submitted',refill_eligible:false,supplier_status:'Success'});
+  await assert.rejects(requestSupplierOrderAction({orderId:'local-order',userId:'user-1',action:'refill',repository,provider}),{code:'SPRINTPEDIA_REFILL_UNAVAILABLE'});
+  repository.findForUser=async()=>({user_id:'user-1',supplier_order_id:'2051607',submission_state:'submitted',refill_eligible:true,supplier_status:'Processing'});
+  await assert.rejects(requestSupplierOrderAction({orderId:'local-order',userId:'user-1',action:'refill',repository,provider}),{code:'SPRINTPEDIA_REFILL_UNAVAILABLE'});
+  assert.equal(refilled,1);
 });
 
 test('Sprintpedia applies 50 percent markup to actual supplier cost and ignores legacy flat margin',()=>{

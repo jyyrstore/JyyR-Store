@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="csrf-token" content="<%= csrfToken || '' %>">
-  <meta name="theme-color" content="#090F16">
+  <meta name="theme-color" content="#FFFFFF">
   <script nonce="<%= cspNonce %>">
     (() => {
       const storageKey = 'jyyr-store-theme';
@@ -17,9 +17,7 @@
       }
 
       if (theme !== 'light' && theme !== 'dark') {
-        theme = window.matchMedia?.('(prefers-color-scheme: light)')?.matches
-          ? 'light'
-          : 'dark';
+        theme = 'light';
       }
 
       document.documentElement.dataset.theme = theme;

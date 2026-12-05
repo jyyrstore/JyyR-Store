@@ -2182,6 +2182,14 @@ body[data-view="pages/cart"] .cart-item-swipe [data-cart-remove]:hover{
   white-space:nowrap;
 }
 
+.home-trust-divider{
+  width:100%;
+  height:2px;
+  margin:18px auto 0;
+  border:0;
+  background:linear-gradient(90deg,transparent,rgba(var(--primary-rgb),.32),transparent);
+}
+
 .home-page .hero-actions{
   margin-top:16px;
 }
@@ -3722,8 +3730,18 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   overflow-wrap:anywhere;
 }
 .sprintpedia-order-select .jyyr-select-trigger [data-jyyr-select-label]{
+  display:block;
   flex:1 1 auto;
+  min-width:0;
+  max-height:2.7em;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
   text-align:left;
+  line-height:1.35;
+  white-space:normal;
+  overflow-wrap:anywhere;
 }
 .sprintpedia-order-select .jyyr-select-trigger [data-jyyr-select-label]>span{
   white-space:normal;
@@ -3748,12 +3766,27 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   border-bottom-right-radius:0;
   border-bottom-left-radius:0;
 }
-.sprintpedia-order-select .jyyr-select-option{
-  min-height:44px;
-  height:auto;
-  padding-block:10px;
+.sprintpedia-order-select .jyyr-select-option,
+body .sprintpedia-order-select .jyyr-select-option{
+  min-height:0 !important;
+  height:auto !important;
+  max-height:calc(2.7em + 16px) !important;
+  padding-block:8px !important;
+  overflow:hidden !important;
   white-space:normal;
   overflow-wrap:anywhere;
+}
+.sprintpedia-service-option-label{
+  display:-webkit-box !important;
+  flex:1 1 auto;
+  min-width:0;
+  max-height:2.7em !important;
+  overflow:hidden;
+  line-height:1.35;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
 }
 .sprintpedia-order-badges,
 .sprintpedia-order-limits{

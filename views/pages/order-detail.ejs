@@ -115,6 +115,7 @@
   </div>
 </section>
 <% } else if(typeof sprintpediaOrder!=='undefined'&&sprintpediaOrder){ %>
+<% const sprintpediaProviderStatus=String(sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||'').trim().toLowerCase(); const sprintpediaHasSupplierOrder=/^\d+$/.test(String(sprintpediaOrder.supplier_order_id||''))&&['submitted','unknown'].includes(sprintpediaOrder.submission_state); const sprintpediaOrderSucceeded=['success','completed'].includes(sprintpediaProviderStatus); const showSprintpediaCancel=Boolean(sprintpediaOrder.cancel_eligible&&sprintpediaHasSupplierOrder&&!sprintpediaOrderSucceeded); const showSprintpediaRefill=Boolean(sprintpediaOrder.refill_eligible&&sprintpediaHasSupplierOrder&&sprintpediaOrderSucceeded); %>
 <section class="page-shell" data-sprintpedia-order-detail="<%= order.id %>" data-payment-review-order-detail="<%= req.query.review ? order.id : '' %>">
   <%- include('../partials/order-success-message') %>
   <div class="two-column">
@@ -139,6 +140,12 @@
           <div class="summary-row order-detail-table-row"><span>Order ID provider</span><b><%= sprintpediaOrder.supplier_order_id || 'Belum tersedia' %></b></div>
           <div class="summary-row order-detail-table-row"><span>Status supplier</span><b><%= labelOrderStatus(sprintpediaOrder.supplier_status) %></b></div>
         </div>
+        <% if(showSprintpediaCancel||showSprintpediaRefill){ %>
+          <div class="sprintpedia-order-customer-actions" data-sprintpedia-order-actions data-order-id="<%= order.id %>">
+            <% if(showSprintpediaRefill){ %><button class="button button-secondary" type="button" data-sprintpedia-order-action="refill">Refill</button><% } %>
+            <% if(showSprintpediaCancel){ %><button class="button button-secondary" type="button" data-sprintpedia-order-action="cancel">Cancel</button><% } %>
+          </div>
+        <% } %>
         <% if(sprintpediaOrder.custom_comments){ %><div class="section"><h3>Komentar</h3><pre class="content-text"><%= sprintpediaOrder.custom_comments %></pre></div><% } %>
         <% if(payment&&String(payment.status||'').toUpperCase()==='PENDING'){ %><a class="button button-primary button-block" href="/payment/<%= payment.public_id||payment.id %>">Lanjutkan pembayaran</a><% } %>
       </div>

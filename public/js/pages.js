@@ -3,6 +3,26 @@
   const money=v=>window.JYYR.formatIDR(v), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
   const csrf=()=>window.JYYR?.csrf||'';
 
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-sprintpedia-order-action]');
+    if(!button)return;
+    const action=button.dataset.sprintpediaOrderAction;
+    const actions=button.closest('[data-sprintpedia-order-actions]');
+    const orderId=actions?.dataset.orderId;
+    if(!orderId||!['refill','cancel'].includes(action))return;
+    if(action==='cancel'&&!(await window.JYYRModal.confirm('Ajukan pembatalan pesanan ini ke provider?')))return;
+    button.disabled=true;
+    try{
+      await api.request(`/api/sprintpedia/orders/${encodeURIComponent(orderId)}/action/${action}`,{method:'POST',body:{}});
+      toast?.success(action==='cancel'?'Permintaan cancel berhasil dikirim ke provider.':'Permintaan refill berhasil dikirim ke provider.');
+      button.remove();
+      if(actions&&!actions.querySelector('[data-sprintpedia-order-action]'))actions.remove();
+    }catch(error){
+      toast?.error(error.message||'Permintaan aksi pesanan gagal.');
+      button.disabled=false;
+    }
+  });
+
   function initializeSprintpediaOrderForm(){
     const form=document.querySelector('[data-sprintpedia-order-form]');
     if(!form)return;
@@ -214,7 +234,7 @@
       if(!service)return;
 
       const sourceLines=cleanProviderText(service.dataset.description||'')
-        .replace(/\s+(?=(?:target|start|speed|refill|quality|catatan|notes?)\s*:)/gi,'\n')
+        .replace(/\s+(?=(?:target|start|speed|refill|quality|drop|catatan|notes?)\s*:)/gi,'\n')
         .split(/\r\n|\n|\r/);
       const noteStart=sourceLines.findIndex(line=>/^\s*(?:catatan|notes?)\s*:/i.test(line));
       const mainLines=noteStart<0?sourceLines:[...sourceLines.slice(0,noteStart)];
@@ -222,7 +242,7 @@
         sourceLines[noteStart].replace(/^\s*(?:catatan|notes?)\s*:\s*/i,''),
         ...sourceLines.slice(noteStart+1)
       ].filter((line,index,all)=>line!==''||all.slice(index+1).some(next=>next.trim()));
-      const fieldOrder=['target','start','speed','refill','quality'];
+      const fieldOrder=['target','start','speed','refill','quality','drop'];
       const fieldLines=fieldOrder.flatMap(key=>mainLines.filter(line=>new RegExp(`^\\s*${key}\\s*:`,'i').test(line)));
       const otherLines=mainLines.filter(line=>!fieldOrder.some(key=>new RegExp(`^\\s*${key}\\s*:`,'i').test(line)));
       const hasRefill=fieldLines.some(line=>/^\s*refill\s*:/i.test(line));
@@ -380,7 +400,10 @@
         option.setAttribute('data-jyyr-select-option','');
         option.dataset.value=source.value;
         option.dataset.label=source.dataset.label||source.textContent.split(' · ID ')[0];
-        option.textContent=option.dataset.label;
+        const optionLabel=document.createElement('span');
+        optionLabel.className='sprintpedia-service-option-label';
+        optionLabel.textContent=option.dataset.label;
+        option.appendChild(optionLabel);
         option.setAttribute('aria-selected','false');
         for(const [key,value] of Object.entries(source.dataset))option.dataset[key]=value;
         menu?.appendChild(option);

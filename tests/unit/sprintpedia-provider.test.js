@@ -68,6 +68,29 @@ test('limits bulk status IDs to 100',async()=>{
   await assert.rejects(client.getStatuses(Array.from({length:101},(_,index)=>String(index+1))),{code:'SPRINTPEDIA_ORDER_IDS_INVALID'});
 });
 
+test('requests provider refill and cancel actions for a numeric supplier order ID',async()=>{
+  const requests=[];
+  const client=createSprintpediaClient({secretKey:'s',apiKey:'a',contentType:'application/json',
+    fetchImpl:async(url,options)=>{
+      requests.push({url,body:JSON.parse(options.body)});
+      return {ok:true,status:200,json:async()=>({status:true,data:{accepted:true}})};
+    }});
+  await client.requestRefill('12345');
+  await client.requestCancel('12345');
+  assert.deepEqual(requests,[
+    {url:'https://sprintpedia.id/api/refill',body:{secret_key:'s',api_key:'a',id:'12345'}},
+    {url:'https://sprintpedia.id/api/cancel',body:{secret_key:'s',api_key:'a',id:'12345'}}
+  ]);
+});
+
+test('rejects malformed supplier order IDs for refill and cancel actions',async()=>{
+  const client=createSprintpediaClient({secretKey:'s',apiKey:'a',contentType:'application/json',fetchImpl:async()=>{
+    throw new Error('must not call provider');
+  }});
+  await assert.rejects(client.requestRefill('12x'),{code:'SPRINTPEDIA_ORDER_IDS_INVALID'});
+  await assert.rejects(client.requestCancel('12x'),{code:'SPRINTPEDIA_ORDER_IDS_INVALID'});
+});
+
 
 test('order submission stays disabled unless both order gates are enabled',async()=>{
   let calls=0;

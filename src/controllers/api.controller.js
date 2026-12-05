@@ -513,6 +513,19 @@ const sprintpediaOrderController={
      })()
    });
    return ok(res,created,created.duplicate?200:201);
+ },
+ action:async(req,res)=>{
+   const action=String(req.params.action||'').toLowerCase();
+   if(!['refill','cancel'].includes(action)){
+     throw Object.assign(new Error('Aksi pesanan tidak valid.'),{status:400,code:'SPRINTPEDIA_ORDER_ACTION_INVALID',expose:true});
+   }
+   const result=await require('../services/sprintpedia/order.service').requestSupplierOrderAction({
+     orderId:req.params.id,userId:req.user.id,action
+   });
+   await require('../services/audit.service').record(req,{
+     action:`SPRINTPEDIA_${action.toUpperCase()}_REQUESTED`,entityType:'sprintpedia_order',entityId:req.params.id
+   }).catch(()=>{});
+   return ok(res,result);
  }
 };
 

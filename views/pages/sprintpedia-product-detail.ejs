@@ -75,7 +75,7 @@
             </button>
             <div class="jyyr-select-menu" id="sprintpedia-service-options" role="listbox" aria-label="Layanan" data-jyyr-select-menu>
               <% (selectedGroup?.services||[]).forEach(service=>{ %>
-                <button class="jyyr-select-option" type="button" role="option" data-jyyr-select-option data-value="<%= service.service_id %>" data-label="<%= serviceOptionLabel(service) %>" aria-selected="<%= service.service_id===initialService?.service_id?'true':'false' %>"><%= serviceOptionLabel(service) %></button>
+                <button class="jyyr-select-option" type="button" role="option" data-jyyr-select-option data-value="<%= service.service_id %>" data-label="<%= serviceOptionLabel(service) %>" aria-selected="<%= service.service_id===initialService?.service_id?'true':'false' %>"><span class="sprintpedia-service-option-label"><%= serviceOptionLabel(service) %></span></button>
               <% }) %>
               <% if(!initialService){ %>
                 <button class="jyyr-select-option" type="button" role="option" data-jyyr-select-option data-value="" data-label="Layanan Tidak Tersedia" aria-disabled="true" disabled>Layanan Tidak Tersedia</button>

@@ -507,6 +507,7 @@ apiRouter.post('/sprintpedia/orders',requireAuth,sensitiveRateLimit(),validate(z
  idempotencyKey:z.string().min(8).max(100),
  returnUrl:z.string().url().optional()
 })),asyncHandler(api.sprintpediaOrderController.create));
+apiRouter.post('/sprintpedia/orders/:id/action/:action',requireAuth,sensitiveRateLimit(),validate(z.object({})),asyncHandler(api.sprintpediaOrderController.action));
 apiRouter.get('/orders',requireAuth,asyncHandler(api.orderController.list));
 apiRouter.get('/orders/:id',requireAuth,asyncHandler(api.orderController.detail));
 apiRouter.post('/payment/create',requireAuth,validate(z.object({orderId:z.string().uuid(),returnUrl:z.string().url().optional()})),asyncHandler(api.paymentController.create));

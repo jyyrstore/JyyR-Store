@@ -337,9 +337,9 @@ test('Sprintpedia descriptions preserve provider text, separate notes, and place
   assert.match(detail,/data-sprintpedia-description-extra hidden/);
   assert.match(detail,/data-sprintpedia-description-toggle hidden>Lihat Selengkapnya/);
   assert.doesNotMatch(detail,/Kembali ke SSM PANEL/);
-  assert.match(client,/const fieldOrder=\['target','start','speed','refill','quality'\]/);
+  assert.match(client,/const fieldOrder=\['target','start','speed','refill','quality','drop'\]/);
   assert.match(client,/summaryLines\.join\('\\n'\)/);
-  assert.match(client,/replace\(\/\\s\+\(\?=\(\?:target\|start\|speed\|refill\|quality\|catatan\|notes\?\)\\s\*:\)\/gi,'\\n'\)/);
+  assert.match(client,/replace\(\/\\s\+\(\?=\(\?:target\|start\|speed\|refill\|quality\|drop\|catatan\|notes\?\)\\s\*:\)\/gi,'\\n'\)/);
   assert.doesNotMatch(client,/descriptionExtra\.hidden=!hasAdditional/);
   assert.match(client,/service\.dataset\.description/);
   assert.match(client,/cleanProviderText\(service\.dataset\.avgTime\|\|'',true\)/);

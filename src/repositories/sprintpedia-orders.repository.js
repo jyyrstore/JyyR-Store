@@ -174,7 +174,8 @@ async function findForUser(orderId,userId){
   const result=await query(
     `select o.id order_id,o.order_number,o.user_id,o.total,o.status order_status,
        o.payment_method,o.paid_at,o.created_at order_created_at,s.*,
-       coalesce(platform.name,catalog_platform.name) sprintpedia_platform_name
+       coalesce(platform.name,catalog_platform.name) sprintpedia_platform_name,
+       catalog.refill_eligible,catalog.cancel_eligible
      from orders o join sprintpedia_orders s on s.order_id=o.id
      left join sprintpedia_display_variants display_variant on display_variant.service_id=s.service_id
      left join sprintpedia_display_products display_product on display_product.category_key=display_variant.category_key

@@ -35,7 +35,7 @@
   <h2>QRIS ALL PAYMENT</h2><span class="payment-title-divider" aria-hidden="true"></span>
   <% if (buatqrisImage) { %>
     <p class="qris-instruction">SCAN QRIS UNTUK MENYELESAIKAN<br>PEMBAYARAN</p>
-    <img src="<%= buatqrisImage %>" alt="QRIS pembayaran" width="260" height="260"
+    <img src="<%= buatqrisImage %>" alt="QRIS pembayaran" width="280" height="280"
          style="display:block;max-width:100%;height:auto;margin:1rem auto">
     <p class="qris-amount"><strong>IDR <%= Number(paymentTotalAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></strong></p>
   <% } else { %>

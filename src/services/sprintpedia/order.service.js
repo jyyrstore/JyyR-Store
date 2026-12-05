@@ -566,6 +566,8 @@ async function getSupplierOrderForUser({orderId,userId,repository=defaultReposit
     product_name_snapshot:row.product_name_snapshot,
     sprintpedia_platform_name:row.sprintpedia_platform_name||null,
     service_name_snapshot:row.service_name_snapshot,
+    refill_eligible:row.refill_eligible===true,
+    cancel_eligible:row.cancel_eligible===true,
     provider_type_snapshot:row.provider_type_snapshot,
     quantity:Number(row.quantity),submission_state:row.submission_state,
     supplier_order_id:row.supplier_order_id===null||row.supplier_order_id===undefined?null:String(row.supplier_order_id),
@@ -581,4 +583,36 @@ async function getSupplierOrderForUser({orderId,userId,repository=defaultReposit
   };
 }
 
-module.exports={SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice,getSprintpediaPriceQuote,isSprintpediaQrisEligible,assertSupplierCatalogFresh,ensureSupplierCatalogFresh,validateOrderInput,getSprintpediaCheckoutReadiness,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidSupplierOrders,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser};
+async function requestSupplierOrderAction({orderId,userId,action,repository=defaultRepository,provider}={}){
+  if(!['refill','cancel'].includes(action))throw orderError('SPRINTPEDIA_ORDER_ACTION_INVALID','Aksi pesanan tidak valid.');
+  if(typeof repository?.findForUser!=='function')throw new TypeError('Repository order Sprintpedia wajib tersedia.');
+  const row=await repository.findForUser(orderId,userId);
+  if(!row)throw orderError('SPRINTPEDIA_ORDER_NOT_FOUND','Pesanan tidak ditemukan.',404);
+  const eligible=action==='cancel'?row.cancel_eligible===true:row.refill_eligible===true;
+  const supplierOrderId=String(row.supplier_order_id||'');
+  const status=String(row.provider_status||row.supplier_status||'').trim().toLowerCase();
+  const successful=['success','completed'].includes(status);
+  if(!eligible||!/^\d+$/.test(supplierOrderId)||!['submitted','unknown'].includes(row.submission_state)||
+    (action==='cancel'&&successful)||(action==='refill'&&!successful)){
+    throw orderError(`SPRINTPEDIA_${action.toUpperCase()}_UNAVAILABLE`,
+      action==='cancel'?'Cancel tidak tersedia untuk pesanan ini.':'Refill tidak tersedia untuk pesanan ini.',409);
+  }
+  let activeProvider=provider;
+  if(!activeProvider){
+    const env=loadEnv();
+    activeProvider=require('./sprintpedia.service').createSprintpediaClient({
+      secretKey:env.SPRINTPEDIA_SECRET_KEY,
+      apiKey:env.SPRINTPEDIA_API_KEY,
+      contentType:env.SPRINTPEDIA_REQUEST_CONTENT_TYPE,
+      orderRequestVerified:env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED,
+      orderChargeVerified:env.SPRINTPEDIA_ORDER_CHARGE_VERIFIED,
+      orderSubmissionEnabled:env.SPRINTPEDIA_ORDER_SUBMISSION_ENABLED
+    });
+  }
+  const providerAction=action==='cancel'?activeProvider.requestCancel:activeProvider.requestRefill;
+  if(typeof providerAction!=='function')throw providerError('SPRINTPEDIA_ORDER_ACTION_UNAVAILABLE','Aksi pesanan belum tersedia.',503);
+  await providerAction.call(activeProvider,supplierOrderId);
+  return {accepted:true,action};
+}
+
+module.exports={SPRINTPEDIA_MARKUP_PERCENT,calculateOrderPrice,getSprintpediaPriceQuote,isSprintpediaQrisEligible,assertSupplierCatalogFresh,ensureSupplierCatalogFresh,validateOrderInput,getSprintpediaCheckoutReadiness,createSprintpediaPurchaseService,fulfillPaidSupplierOrder,pollSupplierStatuses,reconcilePaidSupplierOrders,reconcilePaidPendingBalanceOrders,recoverStaleSupplierSubmissions,getSupplierOrderForUser,requestSupplierOrderAction};
