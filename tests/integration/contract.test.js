@@ -1712,7 +1712,7 @@ test('Owner ticket status trigger centers its vertical dots',()=>{
 
 
 
-test('Customer message and ticket detail panels are white in light theme only',()=>{
+test('Customer and Owner message and ticket detail panels share light surfaces',()=>{
   const css=fs.readFileSync(
     path.join(root,'public/css/pages.css'),
     'utf8'
@@ -1730,7 +1730,7 @@ test('Customer message and ticket detail panels are white in light theme only',(
   assert.match(ticketTemplate,/class="[^"]*\bmessage-detail-page\b/);
 
   const detailRule=css.match(
-    /:root\[data-theme="light"\]\s+\.page-shell\.message-detail-page:not\(\.owner-message-detail-page\):not\(\.owner-ticket-detail-page\)\s+:is\(\.message-detail-card,\s*\.message-detail-header,\s*\.message-detail-body,\s*\.message-detail-composer\)\s*\{([^}]*)\}/
+    /:root\[data-theme="light"\]\s+\.message-detail-page\s+:is\(\.message-detail-card,\s*\.message-detail-header,\s*\.message-detail-body,\s*\.message-detail-composer\)\s*\{([^}]*)\}/
   );
 
   assert.ok(
@@ -1742,14 +1742,14 @@ test('Customer message and ticket detail panels are white in light theme only',(
     /background\s*:\s*var\(--surface-card-bg\)\s*;/,
     'Panel detail harus menggunakan permukaan kartu putih.'
   );
-});test('Messages and tickets use white outer cards in light theme only',()=>{
+});test('Customer and Owner message and ticket lists share light surfaces',()=>{
   const css=fs.readFileSync(
     path.join(root,'public/css/pages.css'),
     'utf8'
   );
 
   const panelRule=css.match(
-    /:root\[data-theme="light"\]\s+\.page-shell\.messages-page:not\(\.owner-messages-page\):not\(\.owner-tickets-page\)\s+:is\(\.messages-panel,\s*\.messages-composer\)\s*\{([^}]*)\}/
+    /:root\[data-theme="light"\]\s+\.messages-page\s+:is\(\.messages-panel,\s*\.messages-composer\)\s*\{([^}]*)\}/
   );
 
   assert.ok(
