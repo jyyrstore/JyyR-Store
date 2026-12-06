@@ -16,7 +16,7 @@
             <div class="eyebrow">Owner</div>
           <% } %>
           <h1><%= ownerSection==='provider-products'?'Produk Provider':(({create_produk:'Buat Produk',edit_produk:'Edit Produk',content_produk:'Content Produk'})[ownerSection] || (ownerSection==='dashboard'?'Ringkasan':ownerSection.replace(/(^|-)/g,m=>m.toUpperCase()).replace(/-/g,' '))) %></h1>
-          <p><%= ownerSection==='provider-products'?'Atur nama tampilan, harga jual, urutan, kategori, cover, dan icon varian katalog provider. Harga modal hanya terlihat di halaman Owner.':ownerSection==='icon'?'Daftar seluruh icon global yang tersedia di source.':ownerSection==='create_produk'?'Lengkapi informasi utama produk, cover, dan harga. Content serta publikasi dapat diatur setelah produk tersimpan.':'Semua aksi sensitif tetap diverifikasi server-side dan dicatat ke activity log.' %></p>
+          <p><%= ownerSection==='provider-products'?'Atur nama tampilan, harga jual, urutan, kategori, cover, dan icon varian katalog provider. Harga modal hanya terlihat di halaman Owner.':ownerSection==='font'?'Daftar font lokal beserta font fallback yang digunakan dalam project JYYR-STORE.':ownerSection==='icon'?'Daftar seluruh icon global yang tersedia di source.':ownerSection==='create_produk'?'Lengkapi informasi utama produk, cover, dan harga. Content serta publikasi dapat diatur setelah produk tersimpan.':'Semua aksi sensitif tetap diverifikasi server-side dan dicatat ke activity log.' %></p>
         </div>
         <% if(['products','categories','services','faq','information','notifications'].includes(ownerSection)){ %>
           <button class="button button-primary" data-owner-create="<%= ownerSection %>"><%- icon('circle-plus') %> Tambah</button>
@@ -1188,14 +1188,52 @@
               <% }) %>
             </div>
           <% } %>
+      <% } else if(ownerSection==='font'){ %>
+        <% const projectFontFiles=[
+          {name:'JyyrBrand',file:'font-brand-jyyr.ttf',style:'font-weight:400'},
+          {name:'Mango Grotesque',file:'MangoGrotesque-MediumItalic.ttf',style:'font-style:italic;font-weight:500'},
+          {name:'Mileast',file:'Mileast.ttf',style:'font-weight:400'},
+          {name:'Morganite',file:'Morganite-Bold.ttf',style:'font-weight:700'},
+          {name:'Nathalia',file:'Nathalia.ttf',style:'font-weight:400'},
+          {name:'Slimlines',file:'Slimlines.ttf',style:'font-weight:400'},
+          {name:'Paladins Expanded',file:'paladinsexpand.ttf',style:'font-weight:400'},
+          {name:'Soukou Mincho',file:'SoukouMincho.ttf',style:'font-weight:400'}
+        ]; %>
+        <section class="owner-font-section" aria-labelledby="owner-font-files-heading">
+          <h2 id="owner-font-files-heading">Font lokal project</h2>
+          <div class="owner-font-grid">
+            <% projectFontFiles.forEach(font=>{ %>
+              <article class="owner-font-card">
+                <div class="owner-font-sample" style="font-family:'<%= font.name %>',sans-serif;<%= font.style %>">Aa Bb 123</div>
+                <h3><%= font.name %></h3>
+                <code><%= font.file %></code>
+              </article>
+            <% }) %>
+          </div>
+        </section>
+        <section class="owner-font-section" aria-labelledby="owner-font-stacks-heading">
+          <h2 id="owner-font-stacks-heading">Font fallback di stylesheet</h2>
+          <div class="owner-font-stack-list">
+            <p><strong>Antarmuka utama:</strong> Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif.</p>
+            <p><strong>Komponen khusus:</strong> Google Sans, Roboto, Arial, sans-serif.</p>
+            <p><strong>Teks kode:</strong> ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, monospace.</p>
+            <p><strong>Email:</strong> Arial, Helvetica, sans-serif.</p>
+          </div>
+        </section>
       <% } else if(ownerSection==='icon'){ %>
-        <div class="owner-icon-grid" aria-label="Daftar icon global">
+        <form class="owner-icon-search" role="search" data-owner-icon-search>
+          <label for="owner-icon-query">Cari icon</label>
+          <input id="owner-icon-query" type="search" placeholder="Cari berdasarkan nama icon" autocomplete="off" aria-controls="owner-icon-grid" aria-describedby="owner-icon-search-status">
+          <p id="owner-icon-search-status" class="owner-icon-search-status" role="status" aria-live="polite" data-owner-icon-search-status"><%= Object.keys(iconPaths).length %> icon tersedia.</p>
+        </form>
+        <div class="owner-icon-grid" id="owner-icon-grid" aria-label="Daftar icon global">
           <% Object.keys(iconPaths).sort().forEach(iconName=>{ %>
-            <div class="owner-icon-item">
+            <div class="owner-icon-item" data-owner-icon-item data-icon-name="<%= iconName %>">
               <%- icon(iconName,'icon owner-icon-preview') %>
               <span><%= iconName %></span>
             </div>
           <% }) %>
+          <p class="owner-icon-search-empty" data-owner-icon-search-empty hidden>Tidak ada icon yang cocok dengan pencarian.</p>
         </div>
       <% } else if(ownerSection==='users'){ %>
         <%

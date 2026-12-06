@@ -1,1 +1,51 @@
-<section class="page-shell narrow"><div class="page-header"><div><h1 class="page-title-with-icon"><%- icon('shield-key-outline','icon page-title-icon') %><span>Keamanan Jyyr Store</span></h1><p>Frontend dianggap tidak tepercaya. Backend menjadi authority untuk session, role, payment, dan content access.</p></div></div><div class="security-grid"><article class="security-card"><%- icon('shield-key-outline') %><h3>Account security</h3><p>Authentication berbasis Supabase Auth dan session server-side.</p></article><article class="security-card"><%- icon('lock') %><h3>Protected files</h3><p>Premium files berada pada private storage dan diberikan melalui short-lived signed URL setelah authorization check.</p></article><article class="security-card"><%- icon('check') %><h3>Payment verification</h3><p>Status pembayaran berasal dari backend/provider webhook, bukan dari flag browser.</p></article><article class="security-card"><%- icon('ticket') %><h3>Support</h3><p>Ticket dan percakapan tersimpan di database dan dapat diaudit.</p></article></div></section>
+<section class="page-shell narrow security-page">
+  <div class="panel legal-reading-content">
+    <h2 class="legal-reading-title page-title-with-icon"><%- icon('shield-key-outline','icon page-title-icon') %><span>Keamanan Jyyr Store</span></h2>
+    <p class="legal-reading-subtitle">Cara Jyyr Store melindungi akun, transaksi, dan konten digital.</p>
+    <p class="legal-reading-lead">
+      Jyyr Store memproses akun, pesanan produk digital, pembayaran, dan layanan online.
+      Keputusan akses dan status transaksi dilakukan oleh server; nilai dari browser
+      tidak dapat menetapkan role, pembayaran berhasil, atau hak akses produk.
+    </p>
+
+    <h3>Akun dan sesi</h3>
+    <p>
+      Supabase Auth mengelola identitas akun, password, dan pemulihan akun. Jyyr Store
+      menggunakan sesi server untuk permintaan yang memerlukan autentikasi. Verifikasi
+      email pendaftaran menggunakan kode OTP yang masa berlakunya terbatas. Jangan
+      membagikan password, kode OTP, atau tautan pemulihan kepada orang lain.
+    </p>
+
+    <h3>Akses dan panel Owner</h3>
+    <p>
+      Server memeriksa sesi dan role sebelum mengizinkan akses ke data akun maupun
+      fitur Owner. Mengubah tampilan browser atau mengirim request langsung tidak
+      memberikan hak tambahan. Kebijakan database dan storage juga membatasi akses
+      ke data serta file sesuai kepemilikan dan izin.
+    </p>
+
+    <h3>Pembayaran dan saldo Wallet</h3>
+    <p>
+      Status pembayaran ditentukan setelah server memverifikasi callback provider,
+      referensi, dan jumlah transaksi. Callback diproses secara idempotent agar
+      pengiriman ulang tidak menggandakan pembayaran atau kredit Wallet. Jangan
+      menganggap tangkapan layar atau status dari browser sebagai bukti pembayaran.
+    </p>
+
+    <h3>Produk digital dan file</h3>
+    <p>
+      Konten produk yang memerlukan pembelian disimpan pada storage privat. Sebelum
+      memberikan akses, server memeriksa status produk, pembayaran, dan entitlement.
+      File diberikan menggunakan tautan bertanda tangan yang berlaku terbatas.
+      Jangan membagikan tautan tersebut kepada pihak yang tidak berhak.
+    </p>
+
+    <h3>Pelaporan dan bantuan</h3>
+    <p>
+      Hubungi Jyyr Store melalui fitur pesan atau tiket jika menemukan aktivitas akun,
+      transaksi, atau akses konten yang tidak Anda kenali. Sertakan nomor pesanan dan
+      waktu kejadian bila tersedia. Jangan kirim password, OTP, token sesi, atau data
+      pembayaran rahasia melalui tiket.
+    </p>
+  </div>
+</section>

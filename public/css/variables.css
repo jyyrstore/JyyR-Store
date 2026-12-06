@@ -5,6 +5,13 @@
   font-weight:400;
   font-display:swap;
 }
+@font-face{font-family:'Mango Grotesque';src:url('/fonts/MangoGrotesque-MediumItalic.ttf') format('truetype');font-style:italic;font-weight:500;font-display:swap}
+@font-face{font-family:'Mileast';src:url('/fonts/Mileast.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:'Morganite';src:url('/fonts/Morganite-Bold.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:'Nathalia';src:url('/fonts/Nathalia.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:'Slimlines';src:url('/fonts/Slimlines.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:'Paladins Expanded';src:url('/fonts/paladinsexpand.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:'Soukou Mincho';src:url('/fonts/SoukouMincho.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
 
 :root{
   --font-brand:'JyyrBrand',Inter,ui-sans-serif,system-ui,sans-serif;

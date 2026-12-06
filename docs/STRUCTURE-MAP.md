@@ -1,16 +1,21 @@
-# Jyyr Store — Implemented Structure Map
+# Peta Struktur JYYR-STORE
 
-This document describes the greenfield implementation produced from `Website Store.md`.
+Peta ini menunjukkan lokasi implementasi utama di repository JYYR-STORE.
 
-- `server.js`: Express bootstrap, middleware, routes, error handling, startup/shutdown.
-- `src/routes`: HTTP route composition only.
-- `src/controllers`: HTTP-to-domain translation.
-- `src/services`: business logic and integrations.
-- `src/repositories`: PostgreSQL/Supabase data access.
-- `src/config`: environment, database, Supabase, storage, payment, email, session, security.
-- `src/middleware`: authentication, authorization, validation, CSRF, maintenance, rate limiting, upload and error controls.
-- `views`: EJS application shell, reusable partials, user pages and owner panel.
-- `public`: modular CSS, browser API client, navigation, modal/toast and page interaction logic.
-- `database`: migrations, RLS/storage policies, functions, triggers and seed data.
-- `tests`: executable unit/security/contract tests; runtime integration/e2e require configured infrastructure.
-- `docs`: architecture, database, payments, storage, deployment, security and owner-panel documentation.
+- `server.js`: bootstrap Express, pemasangan middleware dan route, serta lifecycle server.
+- `src/routes/`: route halaman pelanggan, autentikasi, API, webhook, dan panel Owner.
+- `src/controllers/`: adaptasi HTTP untuk halaman dan API.
+- `src/services/`: aturan domain toko, checkout, pembayaran, delivery, support, dan integrasi provider.
+- `src/repositories/`: operasi data PostgreSQL/Supabase.
+- `src/validators/`: validasi input.
+- `src/config/`, `src/middleware/`, `src/utils/`: konfigurasi, kontrol request, dan helper bersama.
+- `src/templates/email/`: template email aplikasi.
+- `views/`: shell EJS, partial, halaman toko/pelanggan, dan halaman Owner.
+- `public/css/`: token tema, layout, komponen, navigasi, halaman, toko, animasi, dan responsivitas.
+- `public/js/`: API client browser dan interaksi navigasi/halaman.
+- `database/migrations/`: perubahan schema berurutan; `policies/`, `functions/`, `triggers/`, dan `seeds/` berisi objek serta data database.
+- `scripts/`: pemeriksaan build/proyek, migrasi, seed, dan verifikasi konfigurasi/integrasi.
+- `tests/unit/`, `tests/integration/`, `tests/security/`: validasi perilaku modul, kontrak lintas modul, dan kontrol keamanan.
+- `docs/`: panduan operasional dan kontrak fitur JYYR-STORE.
+
+Struktur direktori dapat berkembang. File dan konfigurasi yang ada di repository merupakan sumber kebenaran bila peta ini tertinggal.

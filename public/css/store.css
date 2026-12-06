@@ -2,6 +2,21 @@
   grid-template-columns:
     1fr 1fr;
 }
+body[data-view="pages/home"] .site-header .header-search{
+  background:rgba(var(--primary-rgb),.12);
+  border:0;
+}
+body[data-view="pages/home"] .site-header .header-search input{
+  background:transparent;
+  border:0 !important;
+  outline:none !important;
+  box-shadow:none !important;
+}
+body[data-view="pages/home"] .site-header .header-search:focus-within{
+  outline:2px solid var(--primary);
+  outline-offset:0;
+  box-shadow:none;
+}
 
 .catalog-filter-bar .filter-search{
   grid-column:1/-1;
@@ -3435,15 +3450,15 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  gap:8px;
+  gap:6px;
   flex:0 0 auto;
-  min-height:36px;
-  height:36px;
-  padding:0 10px;
+  min-height:32px;
+  height:32px;
+  padding:0 8px;
   border-color:var(--primary);
   background:var(--primary);
   color:#fff;
-  font-size:12px;
+  font-size:11px;
   text-decoration:none;
 }
 .sprintpedia-order-guide-link:hover{
@@ -3452,8 +3467,18 @@ body[data-view="pages/sprintpedia-product-detail"] .page-shell{
   color:#fff;
 }
 .sprintpedia-order-guide-link .icon{
-  width:18px;
-  height:18px;
+  width:16px;
+  height:16px;
+}
+.sprintpedia-order-page [data-sprintpedia-reset]{
+  background:#D64545;
+  border-color:#D64545;
+  color:#FFFFFF;
+}
+.sprintpedia-order-page [data-sprintpedia-reset]:hover{
+  background:#C83C3C;
+  border-color:#C83C3C;
+  color:#FFFFFF;
 }
 .sprintpedia-guide-page{
   --sprintpedia-guide-space:clamp(20px,4vw,32px);

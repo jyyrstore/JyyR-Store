@@ -1,5 +1,22 @@
-# Architecture
+# Arsitektur JYYR-STORE
 
-Defines the intended layered architecture and separation of concerns. Routes select HTTP method/path/middleware/controller; controllers adapt transport; validators constrain input; services implement business rules; repositories perform data access; configuration centralizes runtime settings.
+JYYR-STORE adalah aplikasi toko produk digital dan layanan online berbasis Node.js 24, Express, EJS, serta PostgreSQL/Supabase. Aplikasi menyajikan toko pelanggan dan panel Owner dalam satu server.
 
-Dependencies should point inward toward domain abstractions where practical. Cross-domain coordination should occur through services rather than direct controller-to-repository shortcuts. Acceptance criteria: each business capability has a clear owner layer, no giant utility module exists, and domain boundaries remain testable.
+## Alur request
+
+`server.js` menyiapkan konfigurasi dan middleware, lalu memasang route. Route menghubungkan path, middleware, dan controller. Controller menerjemahkan HTTP ke service; validator membatasi bentuk input; service menjalankan aturan domain dan integrasi; repository mengelola akses database. Template EJS berada di `views/`, aset browser di `public/`, dan perubahan skema di `database/`.
+
+## Batas modul
+
+- `src/routes/`: definisi route dan middleware, tanpa aturan bisnis.
+- `src/controllers/`: adaptasi request/response HTTP.
+- `src/services/`: aturan produk, cart, checkout, pembayaran, delivery, support, dan integrasi.
+- `src/repositories/`: query serta perubahan data yang terikat transaksi.
+- `src/validators/`: validasi input API dan form.
+- `src/config/`, `src/middleware/`, `src/utils/`: konfigurasi, kontrol lintas fitur, dan helper bersama.
+- `database/migrations/`, `policies/`, `functions/`, `triggers/`, `seeds/`: kontrak dan objek database.
+- `tests/unit/`, `tests/integration/`, `tests/security/`: cakupan pemeriksaan otomatis.
+
+## Prinsip perubahan
+
+Pertahankan arah ketergantungan route → controller → service → repository. Untuk proses uang, gunakan transaksi database, lock/idempotency sesuai domain, dan audit event. Integrasi eksternal tidak boleh melewati service/provider adapter. Tes dan dokumentasi harus mengikuti perubahan kontrak.

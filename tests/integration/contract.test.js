@@ -650,13 +650,14 @@ test('Owner icon page shows every icon from the global registry',()=>{
     'utf8'
   );
 
-  assert.ok(routes.includes("'categories','icon','orders'"));
+  assert.ok(routes.includes("'categories','font','icon','orders'"));
   assert.ok(routes.includes(
     'const owner=express.Router(); owner.use(requireAuth,requireOwner);'
   ));
   assert.ok(server.includes('app.locals.iconPaths = icons;'));
   assert.ok(registry.includes('module.exports = { icon, icons };'));
   assert.ok(sidebar.includes("['icon','Ikon','image']"));
+  assert.ok(sidebar.includes("['font','Font','text-box-multiple-outline']"));
   assert.ok(owner.includes("ownerSection==='icon'"));
   assert.ok(owner.includes('Object.keys(iconPaths).sort()'));
   assert.ok(owner.includes("icon(iconName,'icon owner-icon-preview')"));
@@ -3873,6 +3874,10 @@ test('mobile sidebar navigation items enter sequentially when drawer opens', () 
     '.sidebar.open .sidebar-inner > .nav-link:nth-child(28){'
   ));
   assert.ok(styles.includes('animation-delay:.945s;'));
+  assert.ok(styles.includes(
+    '.sidebar.open .sidebar-inner > .nav-link:nth-child(29){'
+  ));
+  assert.ok(styles.includes('animation-delay:.980s;'));
 
   assert.ok(styles.includes('@media(prefers-reduced-motion:reduce){'));
   assert.ok(styles.includes('animation:none!important;'));

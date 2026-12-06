@@ -3,6 +3,35 @@
   const money=v=>window.JYYR.formatIDR(v), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
   const csrf=()=>window.JYYR?.csrf||'';
 
+  function filterOwnerIconGallery(form){
+    const input=form.querySelector('#owner-icon-query');
+    const items=[...document.querySelectorAll('[data-owner-icon-item]')];
+    const status=form.querySelector('[data-owner-icon-search-status]');
+    const empty=document.querySelector('[data-owner-icon-search-empty]');
+    const query=String(input?.value||'').trim().toLocaleLowerCase();
+    let visible=0;
+    items.forEach(item=>{
+      const name=String(item.dataset.iconName||'').toLocaleLowerCase();
+      const matches=name.includes(query);
+      item.hidden=!matches;
+      if(matches)visible++;
+    });
+    if(status)status.textContent=`Menampilkan ${visible} dari ${items.length} icon.`;
+    if(empty)empty.hidden=visible>0;
+  }
+
+  document.addEventListener('input',event=>{
+    const form=event.target.closest('[data-owner-icon-search]');
+    if(form)filterOwnerIconGallery(form);
+  });
+  document.addEventListener('reset',event=>{
+    const form=event.target.closest('[data-owner-icon-search]');
+    if(form)window.setTimeout(()=>filterOwnerIconGallery(form),0);
+  });
+  document.addEventListener('submit',event=>{
+    if(event.target.matches('[data-owner-icon-search]'))event.preventDefault();
+  });
+
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-sprintpedia-order-action]');
     if(!button)return;

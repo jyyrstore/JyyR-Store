@@ -7596,7 +7596,7 @@ body[data-view="pages/dashboard"] .dashboard-page-header .header-actions .button
   background:rgba(var(--primary-rgb),.38);
 }
 
-/* Legal page reading typography */
+/* Legal and security pages share a long-form reading layout. */
 .legal-reading-content{
   padding:clamp(1.25rem,3vw,2.25rem);
 }
@@ -7864,4 +7864,17 @@ body[data-view="pages/dashboard"] .page-shell.dashboard-page > :is(
   .dashboard-information-section
 ){
   margin:0;
+}
+
+body .site-header .header-search input:focus,
+body .site-header .header-search input:focus-visible{
+  border:0 !important;
+  outline:none !important;
+  box-shadow:none !important;
+}
+body .site-header .header-search:focus-within{
+  border:0 !important;
+  outline:2px solid #168bff !important;
+  outline-offset:2px;
+  box-shadow:none !important;
 }
