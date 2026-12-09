@@ -5564,12 +5564,36 @@ ${productPricingModesMarkup('FIXED')}
 
     if(!q){
       root.innerHTML='';
+      root.removeAttribute('aria-busy');
       return;
     }
 
-    root.innerHTML=
-      '<div class="panel search-loading" aria-live="polite">'+
-      'Mencari hasil untuk “'+esc(q)+'”…</div>';
+    const skeletonSections=[
+      {kind:'product',count:4},
+      {kind:'category',count:3},
+      {kind:'service',count:2}
+    ];
+    root.setAttribute('aria-busy','true');
+    root.innerHTML=`
+      <div class="search-loading" role="status" aria-live="polite" aria-label="Memuat hasil untuk “${esc(q)}”">
+        <div class="search-skeleton" aria-hidden="true">
+          ${skeletonSections.map(({kind,count})=>`
+            <section class="search-skeleton-section">
+              <span class="search-skeleton-bone search-skeleton-heading"></span>
+              <div class="search-skeleton-grid search-skeleton-grid--${kind}">
+                ${Array.from({length:count},()=>`
+                  <div class="search-skeleton-card search-skeleton-card--${kind}">
+                    <span class="search-skeleton-bone search-skeleton-title"></span>
+                    <span class="search-skeleton-bone search-skeleton-detail"></span>
+                    <span class="search-skeleton-bone search-skeleton-value"></span>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          `).join('')}
+        </div>
+      </div>
+    `;
 
     try{
       const r=await api.request(
@@ -5663,6 +5687,7 @@ ${productPricingModesMarkup('FIXED')}
           ${serviceMarkup}
         </div>
       `;
+      root.removeAttribute('aria-busy');
     }catch(err){
       root.innerHTML=`
         <div class="empty-state">
@@ -5675,6 +5700,7 @@ ${productPricingModesMarkup('FIXED')}
           >Coba lagi</button>
         </div>
       `;
+      root.removeAttribute('aria-busy');
     }
   }
 

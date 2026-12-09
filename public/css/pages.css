@@ -7715,14 +7715,14 @@ body .jyyr-select.open .jyyr-select-trigger{
 
 body .jyyr-select.open .jyyr-select-trigger{
   position:relative;
-  z-index:10041;
+  z-index:calc(var(--z-header, 30) - 1);
   border-bottom-left-radius:0 !important;
   border-bottom-right-radius:0 !important;
 }
 
 body .jyyr-select.open .jyyr-select-menu,
 body .jyyr-select-menu.open{
-  z-index:10040;
+  z-index:calc(var(--z-header, 30) - 2);
   border-top-left-radius:0 !important;
   border-top-right-radius:0 !important;
 }

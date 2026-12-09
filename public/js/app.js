@@ -36,6 +36,13 @@ function applyTheme(theme,persist=false){
 
 applyTheme(themeRoot.dataset.theme==='light'?'light':'dark');
 
+function initViewportBottomFade(){
+  if(!document.querySelector('.main-column, .auth-shell'))return;
+  document.body.classList.add('viewport-bottom-fade');
+}
+
+initViewportBottomFade();
+
 document.addEventListener('click',(e)=>{
   const homeCategoryFilter=e.target.closest('[data-home-category-filter]');
   if(homeCategoryFilter){
