@@ -117,14 +117,14 @@
 <% } else if(typeof sprintpediaOrder!=='undefined'&&sprintpediaOrder){ %>
 <% const sprintpediaProviderStatus=String(sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||'').trim().toLowerCase(); const sprintpediaHasSupplierOrder=/^\d+$/.test(String(sprintpediaOrder.supplier_order_id||''))&&['submitted','unknown'].includes(sprintpediaOrder.submission_state); const sprintpediaOrderSucceeded=['success','completed'].includes(sprintpediaProviderStatus); const showSprintpediaCancel=Boolean(sprintpediaOrder.cancel_eligible&&sprintpediaHasSupplierOrder&&!sprintpediaOrderSucceeded); const showSprintpediaRefill=Boolean(sprintpediaOrder.refill_eligible&&sprintpediaHasSupplierOrder&&sprintpediaOrderSucceeded); %>
 <section class="page-shell" data-sprintpedia-order-detail="<%= order.id %>" data-payment-review-order-detail="<%= req.query.review ? order.id : '' %>">
-  <%- include('../partials/order-success-message') %>
   <div class="two-column">
     <div class="order-download-panel">
       <div class="panel order-detail-table-card">
+        <%- include('../partials/order-success-message') %>
         <div class="section-header order-detail-table-heading">
           <div>
             <h2><%= sprintpediaOrder.sprintpedia_platform_name||sprintpediaOrder.product_name_snapshot %></h2>
-            <span class="badge badge-<%= String(sprintpediaOrder.order_status||'').toLowerCase() %>"><%= labelOrderStatus(sprintpediaOrder.order_status) %></span>
+            <span class="badge badge-<%= String(sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||sprintpediaOrder.order_status||'').toLowerCase() %>"><%= labelOrderStatus(sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||sprintpediaOrder.order_status) %></span>
           </div>
           <span class="payment-title-divider" aria-hidden="true"></span>
         </div>
@@ -165,7 +165,6 @@
 </section>
 <% } else { %>
 <section class="page-shell" data-payment-review-order-detail="<%= req.query.review ? order.id : '' %>">
-<%- include('../partials/order-success-message') %>
 <div class="two-column"> <div class="order-download-panel">
 <% order.items.forEach(item=>{ %> <div class="section"> <div class="content-list order-detail-table-content-list"> <% if((item.contents||[]).length===0){ %><%- include('../partials/empty',{title:'Belum ada isi produk',description:'Belum ada isi produk yang ditambahkan untuk produk ini.'}) %><% } %> <% (item.contents||[]).forEach(c=>{ %> <article class="content-card"> <div class="content-main"><div class="order-item-content-meta"><% if(item.variant_icon_path || item.product_thumbnail_path){ %><img class="order-item-product-image" src="<%= assetUrl(publicAssetBucket,item.variant_icon_path || item.product_thumbnail_path) %>" alt="" width="44" height="44" loading="lazy" decoding="async"><% } %><div class="order-item-content-copy"><strong><%= item.variant_id ? (item.variant_label || item.product_name) : item.product_name %></strong><small><%= contentTypeLabels[c.type] || 'Konten' %> · <%= accessTypeLabels[c.access_type] || 'Akses terbatas' %></small></div></div>
 <% if(c.description){ %> <p class="content-description"><%= c.description %></p> <% } %> <% if(c.type==='TEXT' && c.allowed){ %> <div class="content-text"><%= c.text_content || '' %></div> <% } else if(c.type==='TEXT'){ %> <div class="content-lock-note"> Konten tersedia setelah pembayaran terverifikasi. </div> <% } %> <% if(c.type==='FILE'){ %> <div class="file-meta content-extra-meta"> <span><%= c.mime_type || 'File' %></span> <span><%= c.file_size ? (Number(c.file_size)/1024/1024).toFixed(2)+' MB' : '—' %></span> </div> <% } %> </div> <div class="content-side"> <span class="badge order-item-content-status"> <%= c.allowed ? (c.is_preview ? 'Pratinjau' : 'Tersedia') : 'Terkunci' %> </span> <% if(!c.allowed && c.type!=='TEXT' && !(c.type==='LINK' && c.url)){ %> <span class="muted small content-side-note">Pembelian diperlukan</span> <% } %> </div> <div class="content-side-actions"> <% if(c.type==='LINK' && c.url && c.allowed){ %> <button class="button button-primary button-small" type="button" data-download-content="<%= c.id %>" > Buka </button> <% } %> <% if(c.preview_url && ['IMAGE','VIDEO','AUDIO'].includes(c.type)){ %> <button class="button button-secondary button-small" type="button" data-open-content-url="<%= c.preview_url %>"> Pratinjau </button> <% } %> <% if(c.allowed && ['FILE','IMAGE','VIDEO','AUDIO'].includes(c.type)){ %> <button class="button button-primary button-small" type="button" data-download-content="<%= c.id %>"> Akses </button> <% } %> </div> </article> <% }) %> </div>
@@ -176,6 +175,7 @@
 
 <% }) %>
 <div class="panel order-detail-table-card">
+<%- include('../partials/order-success-message') %>
 <div class="section-header order-detail-table-heading">
   <div>
     <h2>Produk Digital</h2>

@@ -1,9 +1,10 @@
+<% const sprintpediaDisplayStatus=order.sprintpedia_provider_status||order.sprintpedia_supplier_status||order.status; %>
 <div class="sprintpedia-order-history-main">
   <%- include('sprintpedia-platform-image',{platformKey:order.sprintpedia_platform_icon_key,fallbackIcon:order.sprintpedia_platform_icon_key,fallbackClass:'icon sprintpedia-order-history-icon',imageClass:'sprintpedia-order-history-image'}) %>
   <div class="sprintpedia-order-history-copy">
     <div class="sprintpedia-order-history-row">
       <strong><%= order.order_number %></strong>
-      <span class="badge badge-<%= String(order.status||'').toLowerCase() %>"><%= labelOrderStatus(order.status) %></span>
+      <span class="badge badge-<%= String(sprintpediaDisplayStatus||'').toLowerCase() %>"><%= labelOrderStatus(sprintpediaDisplayStatus) %></span>
     </div>
     <div class="sprintpedia-order-history-row">
       <span class="sprintpedia-order-history-platform"><%= order.sprintpedia_platform_name||order.product_name %></span>

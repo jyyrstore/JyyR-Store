@@ -32,6 +32,43 @@ function createSprintpediaClient(options={}){
   const orderSubmissionEnabled=options.orderSubmissionEnabled===true&&
     orderRequestVerified&&orderChargeVerified;
 
+  function safeProviderDetails(result){
+    const details=[];
+    const sensitiveKey=/(?:secret|api.?key|token|password|credential|target|url|email|phone|mobile|order.?id|\bid\b)/i;
+    function visit(value,path,depth){
+      if(depth>3||details.length>=10||value===null||value===undefined)return;
+      if(typeof value==='string'){
+        const safe=Array.from(value,character=>{
+          const code=character.codePointAt(0);
+          return (code<32||code===127)?' ':character;
+        }).join('')
+          .replaceAll(secretKey,'[REDACTED]').replaceAll(apiKey,'[REDACTED]')
+          .replace(/((?:secret|api)[_-]?key\s*[:=]\s*)[^\s,;]+/gi,'$1[REDACTED]')
+          .replace(/https?:\/\/[^\s,;]+/gi,'[URL]')
+          .replace(/\b\d{6,}\b/g,'[ID]').trim().slice(0,140);
+        if(safe)details.push(`${path}=${safe}`);
+        return;
+      }
+      if(typeof value!=='object')return;
+      for(const [key,item] of Object.entries(value)){
+        if(details.length>=10)break;
+        if(sensitiveKey.test(key))continue;
+        const nextPath=path?`${path}.${key}`:key;
+        if(typeof item==='string'){
+          visit(item,nextPath,depth+1);
+        }else if(item&&typeof item==='object'){
+          if(Array.isArray(item)){
+            item.slice(0,3).forEach((entry,index)=>visit(entry,`${nextPath}[${index}]`,depth+1));
+          }else visit(item,nextPath,depth+1);
+        }else if(typeof item==='number'||typeof item==='boolean'){
+          details.push(`${nextPath}=${String(item)}`);
+        }
+      }
+    }
+    visit(result,'response',0);
+    return details.join('; ').slice(0,500);
+  }
+
   if(!secretKey||!apiKey){
     throw providerError('SPRINTPEDIA_CREDENTIALS_MISSING','Kredensial Sprintpedia belum dikonfigurasi.',503);
   }
@@ -89,12 +126,24 @@ function createSprintpediaClient(options={}){
       throw providerError('SPRINTPEDIA_INVALID_RESPONSE','Struktur respons Sprintpedia tidak valid.');
     }
     if(!response.ok||result.status!==true){
+      const actionRejected=response.ok&&result.status===false&&['cancel','refill'].includes(path);
+      const providerMessage=safeProviderDetails(result)||'';
+      const providerReason=providerMessage
+        .replace(/^response\.status=false;?\s*/,'')
+        .replace(/^response\.data(?:\.[^=]+)?=/,'');
       const error=providerError(
-        response.status===429?'SPRINTPEDIA_RATE_LIMITED':'SPRINTPEDIA_API_ERROR',
-        'Sprintpedia menolak permintaan atau mengembalikan kegagalan.',
-        response.status===429?429:502
+        response.status===429?'SPRINTPEDIA_RATE_LIMITED':actionRejected
+          ?`SPRINTPEDIA_${path.toUpperCase()}_REJECTED`:'SPRINTPEDIA_API_ERROR',
+        actionRejected
+          ?`Provider menolak permintaan ${path}.${providerReason?` Alasan: ${providerReason}`:''}`
+          :'Provider menolak permintaan atau mengembalikan kegagalan.',
+        response.status===429?429:actionRejected?409:502
       );
       error.providerStatus=Number(response.status)||0;
+      error.providerMessage=providerMessage||null;
+      error.providerResponseKeys=Object.keys(result).slice(0,12);
+      error.providerResultStatus=typeof result.status==='boolean'?String(result.status):null;
+      if(actionRejected)error.expose=true;
       throw error;
     }
     return result;

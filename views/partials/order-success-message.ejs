@@ -1,6 +1,6 @@
 <%
 const currentOrderStatus = typeof sprintpediaOrder!=='undefined'&&sprintpediaOrder
-  ? sprintpediaOrder.order_status
+  ? (sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||sprintpediaOrder.order_status)
   : typeof dwigitalOrder!=='undefined'&&dwigitalOrder
     ? dwigitalOrder.order_status
     : order?.status;
@@ -10,5 +10,5 @@ const currentOrderStatus = typeof sprintpediaOrder!=='undefined'&&sprintpediaOrd
     <span class="order-success-icon" aria-hidden="true"><%- icon('shop-twotone') %></span>
     <span><%= labelOrderStatus(currentOrderStatus).toUpperCase() %> ✓</span>
   </h1>
-  <p>Status pesanan diperbarui mengikuti proses pesanan Anda.</p>
+  <p>Gunakan halaman ini untuk memantau status dan perkembangan pesanan Anda.</p>
 </div>

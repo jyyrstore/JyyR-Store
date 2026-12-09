@@ -143,6 +143,7 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            null::text as dwigital_supplier_status,
            false as is_sprintpedia,
            null::text as sprintpedia_supplier_status,
+           null::text as sprintpedia_provider_status,
            null::text as sprintpedia_platform_name,
            null::text as sprintpedia_platform_icon_key
          from orders o
@@ -192,6 +193,7 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            digital.supplier_status as dwigital_supplier_status,
            false as is_sprintpedia,
            null::text as sprintpedia_supplier_status,
+           null::text as sprintpedia_provider_status,
            null::text as sprintpedia_platform_name,
            null::text as sprintpedia_platform_icon_key
          from orders o
@@ -229,6 +231,7 @@ async function listItemsForUser(userId,{limit=50,offset=0}={}){
            null::text as dwigital_supplier_status,
            true as is_sprintpedia,
            sprint.supplier_status as sprintpedia_supplier_status,
+           sprint.provider_status as sprintpedia_provider_status,
            platform.name as sprintpedia_platform_name,
            platform.icon_key as sprintpedia_platform_icon_key
          from orders o

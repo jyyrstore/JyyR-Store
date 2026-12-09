@@ -7,14 +7,6 @@
 ); %>
 <% const isDwigitalCheckout=Boolean(preview.dwigital); %>
 <section class="page-shell">
-  <div class="page-header">
-    <div>
-
-      <h1>Konfirmasi pembelian</h1>
-      <p>Periksa item, saldo, dan metode pembayaran sebelum melanjutkan.</p>
-    </div>
-  </div>
-
   <div class="checkout-layout">
     <div class="stack-list">
       <div class="section-header">
@@ -73,7 +65,12 @@
       <% } %>
     </div>
 
-    <aside class="summary-card">
+    <aside class="summary-card checkout-summary-card">
+      <header class="checkout-confirmation-banner">
+        <h1>Konfirmasi pembelian</h1>
+        <p>Periksa item, saldo, dan metode pembayaran sebelum melanjutkan.</p>
+      </header>
+      <div class="checkout-summary-content">
       <% if(isDwigitalCheckout){ %>
         <div class="eyebrow">Detail Tujuan</div>
 
@@ -272,6 +269,7 @@
       <p class="muted small">
         Untuk gateway, status akhir berasal dari verifikasi server dan webhook provider.
       </p>
+      </div>
     </aside>
   </div>
 </section>

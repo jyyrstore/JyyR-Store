@@ -62,7 +62,7 @@ function createPool(env) {
     connectionString: normalizeConnectionString(env),
     max: poolMax(),
     idleTimeoutMillis: isVercelRuntime() ? 5000 : 30000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: isVercelRuntime() ? 5000 : 10000,
     keepAlive: true,
     ssl: env.NODE_ENV === 'production' || Boolean(env.DATABASE_SSL_CA)
       ? {
