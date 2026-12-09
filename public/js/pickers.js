@@ -5,14 +5,6 @@
     activeMenuAnchor:null
   };
 
-  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({
-    '&':'&amp;',
-    '<':'&lt;',
-    '>':'&gt;',
-    '"':'&quot;',
-    "'":'&#039;'
-  }[c]));
-
   function syncSelect(root){
     const value=root?.querySelector('[data-jyyr-select-value]');
     const label=root?.querySelector('[data-jyyr-select-label]');

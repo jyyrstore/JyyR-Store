@@ -17,7 +17,7 @@ function scopedIdempotencyKey(scope,userId,key){
     .slice(0,56);
   return `${scope}_${digest}`;
 }
-async function create(userId,{amount,idempotencyKey,returnUrl}){
+async function create(userId,{amount,idempotencyKey}){
   if(!Number.isInteger(amount)||amount<1000) throw badRequest('INVALID_DEPOSIT','Minimum deposit adalah Rp 1.000.');
 
   const fallbackExpiryMinutes=
@@ -74,8 +74,7 @@ async function createAndPay(userId,{amount,idempotencyKey,returnUrl}){
 
   const made=await create(userId,{
     amount,
-    idempotencyKey:requestKey,
-    returnUrl
+    idempotencyKey:requestKey
   });
 
   const deposit=made.deposit;

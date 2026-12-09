@@ -4,7 +4,7 @@ function requestPath(req){
   if(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(raw)){
     try{
       return new URL(raw).pathname;
-    }catch(error){
+    }catch{
       // Fall through to relative-path handling.
     }
   }

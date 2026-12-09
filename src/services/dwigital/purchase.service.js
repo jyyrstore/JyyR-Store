@@ -467,7 +467,7 @@ function createDwigitalPurchaseService(dependencies={}){
       safeSnapshot,
       {
         ...options,
-        onRefund:async(client,record)=>{
+        onRefund:async(client)=>{
           if(typeof refundService.refundDwigitalOrder!=='function'){
             throw purchaseError(
               'DWIGITAL_REFUND_SERVICE_UNAVAILABLE',

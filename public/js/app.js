@@ -28,7 +28,7 @@ function applyTheme(theme,persist=false){
   if(persist){
     try{
       window.localStorage.setItem(themeStorageKey,theme);
-    }catch(_){
+    }catch{
       // Theme remains active for this page even when storage is unavailable.
     }
   }

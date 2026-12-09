@@ -247,7 +247,7 @@ async function createApp() {
         },
         requestId:req.id
       });
-    }catch(error){
+    }catch{
       return res.status(503).json({
         success:false,
         status:'not_ready',

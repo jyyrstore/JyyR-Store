@@ -1,4 +1,4 @@
-const { query, withTransaction }=require('../config/database');
+const { query }=require('../config/database');
 
 const USER_ROLES=new Set([
   'USER',

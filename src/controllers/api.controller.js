@@ -1,5 +1,4 @@
 const { ok }=require('../utils/response');
-const { requireAuth }=require('../middleware/auth.middleware');
 const auth=require('../services/auth/auth.service');
 const product=require('../services/product/product.service');
 const cart=require('../services/cart/cart.service');

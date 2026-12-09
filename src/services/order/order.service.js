@@ -48,7 +48,7 @@ async function resolveIdempotencyConflict(error,userId,idempotencyKey){
   )).rows[0]||null;
 }
 
-async function directCheckoutContext(client,userId,productId,{gateway=false,variantId=null}={}){
+async function directCheckoutContext(client,userId,productId,{variantId=null}={}){
   const product=(await client.query(
     `select id,slug,name,price,stock,reserved_stock,status,pricing_mode
      from products where id=$1 for update`,[productId]
@@ -146,7 +146,7 @@ async function createWalletOrder(
         client,
         userId,
         directProductId,
-        {gateway:false,variantId:directVariantId}
+        {variantId:directVariantId}
       );
 
       items=context.items;
@@ -465,7 +465,7 @@ async function createWalletOrder(
 
 async function createGatewayOrder(
   userId,
-  {idempotencyKey,returnUrl,buyNowProductId=null,buyNowVariantId=null,paymentMode='LIVE'}
+  {idempotencyKey,buyNowProductId=null,buyNowVariantId=null,paymentMode='LIVE'}
 ){
   const normalizedPaymentMode=String(paymentMode||'LIVE').toUpperCase();
 
@@ -508,7 +508,7 @@ async function createGatewayOrder(
         client,
         userId,
         directProductId,
-        {gateway:true,variantId:directVariantId}
+        {variantId:directVariantId}
       );
 
       items=context.items;

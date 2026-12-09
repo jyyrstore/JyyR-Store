@@ -3,7 +3,7 @@ const defaultRepository=require('../../repositories/sprintpedia-orders.repositor
 const defaultCatalogRepository=require('../../repositories/sprintpedia-catalog.repository');
 const {loadEnv}=require('../../config/env');
 const {toProviderBalanceUnits}=require('./provider-balance.service');
-const {getBuatQrisReadiness,BUATQRIS_MINIMUM_AMOUNT,BUATQRIS_MAXIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../config/payment');
+const {getBuatQrisReadiness,BUATQRIS_MAXIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../config/payment');
 const {encrypt,decrypt,randomId}=require('../../utils/crypto');
 
 function orderError(code,message,status=400){
@@ -408,7 +408,7 @@ async function fulfillPaidSupplierOrder({orderId,repository,provider}={}){
         observedBalanceAfter:observedBalanceAfter??null
       });
       return {submitted:true,state:'submitted',supplierOrderId:result.supplierOrderId};
-    }catch(error){
+    }catch{
       await repository.markSubmissionUnknown({orderId,errorCode:'SPRINTPEDIA_RESULT_PERSISTENCE_UNKNOWN',
         supplierOrderId:result.supplierOrderId,observedBalanceAfter});
       return {submitted:false,state:'unknown'};

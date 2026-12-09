@@ -37,7 +37,6 @@ test('balance checkout respects fixed stock reservations',()=>{
 
 
 test('webhook parser prefers provider event ID',()=>{
-  const crypto=require('crypto');
   const {
     initPaymentProvider,
     paymentProvider

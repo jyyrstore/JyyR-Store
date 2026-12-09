@@ -129,7 +129,7 @@ const validInput={
   paymentMethod:'GATEWAY'
 };
 
-function assertFactory(t){
+function assertFactory(){
   assert.equal(
     typeof createDwigitalPurchaseService,
     'function',

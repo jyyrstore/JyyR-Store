@@ -1,7 +1,6 @@
 (function(){
   const api=window.JYYRApi,toast=window.JYYRToast;
   const money=v=>window.JYYR.formatIDR(v), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-  const csrf=()=>window.JYYR?.csrf||'';
 
   function filterOwnerIconGallery(form){
     const input=form.querySelector('#owner-icon-query');
