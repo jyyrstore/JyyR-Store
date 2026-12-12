@@ -353,7 +353,7 @@ test('order detail orders content, Produk Digital, and payment cards', () => {
     'Urutan kartu harus konten, Produk Digital, lalu Rincian Pembayaran.'
   );
   assert.ok(
-    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('<%= labelOrderStatus(currentOrderStatus).toUpperCase() %> ✓') &&
+    fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('badge-<%= String(currentOrderStatus||\'\').toLowerCase() %> order-success-status') &&
     fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('labelOrderStatus(currentOrderStatus)') &&
     fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||sprintpediaOrder.order_status') &&
     fs.readFileSync(path.join(root,'views/partials/order-success-message.ejs'),'utf8').includes('Gunakan halaman ini untuk memantau status dan perkembangan pesanan Anda.'),

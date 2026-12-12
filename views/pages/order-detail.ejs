@@ -11,12 +11,7 @@
     <div class="order-download-panel">
       <div class="panel order-detail-table-card">
         <div class="section-header order-detail-table-heading">
-          <div>
-            <h2><%= dwigitalOrder.product_name %></h2>
-            <span class="badge badge-<%= String(order.status||'').toLowerCase() %>">
-              <%= labelOrderStatus(order.status) %>
-            </span>
-          </div>
+          <h2><%= dwigitalOrder.product_name %></h2>
           <span class="payment-title-divider" aria-hidden="true"></span>
         </div>
 
@@ -122,10 +117,7 @@
       <div class="panel order-detail-table-card">
         <%- include('../partials/order-success-message') %>
         <div class="section-header order-detail-table-heading">
-          <div>
-            <h2><%= sprintpediaOrder.sprintpedia_platform_name||sprintpediaOrder.product_name_snapshot %></h2>
-            <span class="badge badge-<%= String(sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||sprintpediaOrder.order_status||'').toLowerCase() %>"><%= labelOrderStatus(sprintpediaOrder.provider_status||sprintpediaOrder.supplier_status||sprintpediaOrder.order_status) %></span>
-          </div>
+          <h2><%= sprintpediaOrder.sprintpedia_platform_name||sprintpediaOrder.product_name_snapshot %></h2>
           <span class="payment-title-divider" aria-hidden="true"></span>
         </div>
         <div class="order-detail-table-summary">
@@ -177,10 +169,7 @@
 <div class="panel order-detail-table-card">
 <%- include('../partials/order-success-message') %>
 <div class="section-header order-detail-table-heading">
-  <div>
-    <h2>Produk Digital</h2>
-    <span class="badge badge-<%= String(order.status||'').toLowerCase() %>"><%= labelOrderStatus(order.status) %></span>
-  </div>
+  <h2>Produk Digital</h2>
   <span class="payment-title-divider" aria-hidden="true"></span>
 </div>
 <div class="order-detail-table-summary">

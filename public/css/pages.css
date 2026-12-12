@@ -3977,6 +3977,8 @@ button[aria-busy="true"]{
 .order-detail-table-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: start;
   justify-items: center;
   gap: 0;
   margin-bottom: 0;
@@ -3984,32 +3986,25 @@ button[aria-busy="true"]{
   text-align: center;
 }
 
-.order-detail-table-heading > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: start;
-  width: 100%;
-  min-width: 0;
+.order-detail-table-heading > .payment-title-divider {
+  grid-column: 1 / -1;
+  grid-row: 2;
 }
-
-.order-detail-table-heading > div > .badge {
-  grid-column: 3;
-  justify-self: end;
-  align-self: start;
-  max-width: 100%;
-}
-
 
 .order-detail-table-heading .eyebrow {
   margin: 0 0 4px;
 }
 
 .order-detail-table-heading h2 {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  max-width: 100%;
   margin: 0 0 12px;
   font-size: 18px;
   font-weight: 700;
   line-height: 1.3;
-  grid-column: 2;
+  overflow-wrap: anywhere;
 }
 
 .order-detail-table-heading > .muted {
@@ -4110,11 +4105,25 @@ button[aria-busy="true"]{
 .order-success-message h1 {
   display:flex;
   align-items:center;
-  justify-content:center;
+  justify-content:space-between;
   gap:10px;
+  width:100%;
   margin:0;
   font-size:20px;
   line-height:1.3;
+}
+
+.order-success-heading{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+
+.order-success-status{
+  flex:0 0 auto;
+  max-width:48%;
+  text-align:center;
 }
 
 .order-success-message .order-success-icon {
@@ -4170,7 +4179,7 @@ button[aria-busy="true"]{
 }
 
 .order-detail-table-card > .order-success-message h1 {
-  justify-content:flex-start;
+  justify-content:space-between;
   font-size:18px;
 }
 
@@ -5898,6 +5907,12 @@ body[data-view="pages/history"] .history-panel-header h1{
   margin:0;
   font-size:clamp(20px,2.4vw,26px);
 }
+body[data-view="pages/history"] .history-panel-header p{
+  margin:0;
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.55;
+}
 body[data-view="pages/store"] .store-filter-panel{
   display:grid;
   gap:12px;
@@ -6953,20 +6968,67 @@ body[data-view="pages/top-order"] .top-order-products-description{
   line-height:1.5;
 }
 
-/* TOP ORDER PAGE HEADER ALIGNMENT */
-.page-shell > .top-order-page-header {
-  justify-content: center;
+/* TOP ORDER INTRO BANNER */
+body[data-view="pages/top-order"] .top-order-banner{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  padding:24px 20px 20px;
+  border-bottom:1px solid var(--border);
+  background:linear-gradient(120deg,rgba(var(--primary-rgb),.16),rgba(var(--accent-rgb),.045));
+  text-align:center;
 }
 
-.page-shell > .top-order-page-header > div {
-  width: 100%;
-  text-align: center;
+body[data-view="pages/top-order"] .top-order-banner::after{
+  position:absolute;
+  z-index:-1;
+  top:-82px;
+  right:-18px;
+  width:170px;
+  aspect-ratio:1;
+  border:1px solid rgba(var(--primary-rgb),.18);
+  border-radius:50%;
+  background:radial-gradient(circle,rgba(var(--primary-rgb),.1) 0 53%,transparent 54%);
+  box-shadow:0 0 0 20px rgba(var(--primary-rgb),.045),0 0 0 40px rgba(var(--primary-rgb),.025);
+  content:"";
+  pointer-events:none;
 }
 
-body[data-view="pages/top-order"] .top-order-page-header h1 > svg {
-  display: inline-block;
-  vertical-align: middle;
-  color: var(--warning);
+body[data-view="pages/top-order"] .top-order-banner h1{
+  position:relative;
+  z-index:1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  margin:0;
+  font-size:clamp(20px,2.4vw,26px);
+  line-height:1.3;
+}
+
+body[data-view="pages/top-order"] .top-order-banner h1>.icon{
+  width:24px;
+  height:24px;
+  color:var(--warning);
+}
+
+body[data-view="pages/top-order"] .top-order-banner p{
+  position:relative;
+  z-index:1;
+  max-width:64ch;
+  margin:8px auto 0;
+  color:var(--muted);
+  line-height:1.6;
+}
+
+body[data-view="pages/top-order"] .top-order-banner p+p{
+  margin-top:4px;
+}
+
+body[data-view="pages/top-order"] .top-order-banner--standalone{
+  margin-bottom:22px;
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
 }
 
 /* TOP ORDER CUSTOMER LEADERBOARD */

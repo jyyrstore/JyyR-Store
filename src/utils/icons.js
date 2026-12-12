@@ -131,6 +131,7 @@ instagram: '<g stroke="none" transform="scale(0.375)"><defs><radialGradient id="
 };
 // Semantic icon aliases — keep canonical SVG bodies centralized.
 icons.gear = icons.settings;
+icons['device-floppy'] = '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-7h10v7"/></g>';
 icons.share = '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 13.5 6.6 4m0-11-6.6 4"/></g>';
 icons['nav-dashboards'] = '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 9v12"/><path d="M15 9v5"/></g>';
 const iconViewBoxes = {

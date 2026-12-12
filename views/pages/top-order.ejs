@@ -1,15 +1,8 @@
 <section class="page-shell">
-  <div class="page-header top-order-page-header">
-    <div>
-      <h1><%- icon('trophy') %> Pengguna Teratas <%- icon('trophy') %></h1>
-      <p>Dibawah ini merupakan top 10 pengguna dengan total pemesanan dan deposit tertinggi sepanjang waktu.</p>
-      <p>Terimakasih telah menjadi pelanggan setia kami!</p>
-    </div>
-  </div>
-
   <% if(currentUser){ %>
     <section class="top-order-customers-section">
       <div class="panel top-order-customers-panel">
+        <%- include('../partials/top-order-banner') %>
         <div class="top-order-customers-heading">
           <%- icon('trophy') %>
           <h2>10 Pesanan Terbanyak</h2>
@@ -58,6 +51,8 @@
         <% } %>
       </div>
     </section>
+  <% } else { %>
+    <%- include('../partials/top-order-banner',{topOrderBannerStandalone:true}) %>
   <% } %>
 
   <% if(currentUser){ %>
