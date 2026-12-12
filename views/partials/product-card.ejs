@@ -4,7 +4,7 @@
 <% const imageLoading = typeof productCardImageLoading !== 'undefined' ? productCardImageLoading : 'lazy'; %>
 <% const imageFetchPriority = typeof productCardImageFetchPriority !== 'undefined' ? productCardImageFetchPriority : null; %>
 <article class="product-card" data-product-card data-product-id="<%= product.id %>">
-  <div class="product-thumb-wrap">
+  <div class="product-thumb-wrap" data-image-skeleton <%= (product.thumbnail_url || product.thumbnail_path) ? 'data-image-loading aria-busy="true"' : '' %>>
     <a
       href="/product/<%= product.slug %>"
       class="product-cover-link"
@@ -20,6 +20,7 @@
           loading="<%= imageLoading %>"
           <% if (imageFetchPriority) { %>fetchpriority="<%= imageFetchPriority %>"<% } %>
           decoding="async"
+          data-image-skeleton-target
           data-image-fallback
         >
         <div class="image-fallback" hidden><%- icon('image') %><span>Gambar tidak tersedia</span></div>

@@ -43,6 +43,63 @@ function initViewportBottomFade(){
 
 initViewportBottomFade();
 
+function initImageSkeletons(){
+  const updateImage=image=>{
+    const wrapper=image.closest('[data-image-skeleton]');
+    if(!wrapper)return;
+
+    const loading=!image.complete;
+    const ready=image.complete&&image.naturalWidth>0;
+    wrapper.toggleAttribute('data-image-loading',loading);
+    wrapper.setAttribute('aria-busy',String(loading));
+    image.classList.toggle('is-image-ready',ready);
+    if(image.complete&&!ready){
+      image.hidden=true;
+      image.nextElementSibling?.removeAttribute('hidden');
+      if(image.matches('.detail-image')){
+        document.querySelector('[data-product-image-open]')?.setAttribute('hidden','');
+      }
+    }
+  };
+
+  document.querySelectorAll('[data-image-skeleton-target]').forEach(updateImage);
+  document.addEventListener('load',event=>{
+    if(event.target instanceof HTMLImageElement&&event.target.matches('[data-image-skeleton-target]')){
+      updateImage(event.target);
+    }
+  },true);
+  document.addEventListener('error',event=>{
+    if(event.target instanceof HTMLImageElement&&event.target.matches('[data-image-skeleton-target]')){
+      const wrapper=event.target.closest('[data-image-skeleton]');
+      wrapper?.removeAttribute('data-image-loading');
+      wrapper?.setAttribute('aria-busy','false');
+    }
+  },true);
+}
+
+initImageSkeletons();
+
+window.JYYRLoading={
+  async replace(root,markup){
+    const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(!reduceMotion&&typeof root.animate==='function'){
+      const fadeOut=root.animate(
+        [{opacity:1},{opacity:0}],
+        {duration:180,easing:'ease-out',fill:'forwards'}
+      );
+      try{
+        await fadeOut.finished;
+      }catch{
+        // A newer result may cancel the previous transition.
+      }
+      fadeOut.cancel();
+    }
+
+    root.innerHTML=`<div class="jyyr-skeleton-content-enter">${markup}</div>`;
+    root.removeAttribute('aria-busy');
+  }
+};
+
 document.addEventListener('click',(e)=>{
   const homeCategoryFilter=e.target.closest('[data-home-category-filter]');
   if(homeCategoryFilter){

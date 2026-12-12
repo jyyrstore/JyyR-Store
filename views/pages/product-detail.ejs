@@ -15,13 +15,14 @@
         <%- icon('share') %>
       </button>
       <% const productImageVariants=product.pricing_mode==='VARIANT'?(product.variants||[]).filter(v=>Math.max(0,Number(v.stock)-Number(v.reserved_stock||0))>0):[]; %>
-      <div class="detail-image-frame">
-        <% const productDetailImageUrl=product.thumbnail_url || (product.thumbnail_path?assetUrl(publicAssetBucket,product.thumbnail_path):''); %>
+      <% const productDetailImageUrl=product.thumbnail_url || (product.thumbnail_path?assetUrl(publicAssetBucket,product.thumbnail_path):''); %>
+      <div class="detail-image-frame" data-image-skeleton <%= productDetailImageUrl ? 'data-image-loading aria-busy="true"' : '' %>>
         <img
           <% if(productDetailImageUrl){ %>src="<%= productDetailImageUrl %>"<% } %>
           alt="<%= product.name %>"
           class="detail-image"
           loading="eager"
+          data-image-skeleton-target
           data-image-fallback
           data-product-variant-selected-icon
           data-product-variant-default-src="<%= productDetailImageUrl %>"

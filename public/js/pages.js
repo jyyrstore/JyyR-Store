@@ -5579,13 +5579,13 @@ ${productPricingModesMarkup('FIXED')}
         <div class="search-skeleton" aria-hidden="true">
           ${skeletonSections.map(({kind,count})=>`
             <section class="search-skeleton-section">
-              <span class="search-skeleton-bone search-skeleton-heading"></span>
+              <span class="jyyr-skeleton search-skeleton-bone search-skeleton-heading"></span>
               <div class="search-skeleton-grid search-skeleton-grid--${kind}">
                 ${Array.from({length:count},()=>`
                   <div class="search-skeleton-card search-skeleton-card--${kind}">
-                    <span class="search-skeleton-bone search-skeleton-title"></span>
-                    <span class="search-skeleton-bone search-skeleton-detail"></span>
-                    <span class="search-skeleton-bone search-skeleton-value"></span>
+                    <span class="jyyr-skeleton search-skeleton-bone search-skeleton-title"></span>
+                    <span class="jyyr-skeleton search-skeleton-bone search-skeleton-detail"></span>
+                    <span class="jyyr-skeleton search-skeleton-bone search-skeleton-value"></span>
                   </div>
                 `).join('')}
               </div>
@@ -5659,7 +5659,7 @@ ${productPricingModesMarkup('FIXED')}
             <p>Tidak ada layanan yang cocok.</p>
           </div>`;
 
-      root.innerHTML=`
+      await window.JYYRLoading.replace(root,`
         <div class="search-section">
           <div class="section-header">
             <div>
@@ -5686,10 +5686,9 @@ ${productPricingModesMarkup('FIXED')}
           </div>
           ${serviceMarkup}
         </div>
-      `;
-      root.removeAttribute('aria-busy');
+      `);
     }catch(err){
-      root.innerHTML=`
+      await window.JYYRLoading.replace(root,`
         <div class="empty-state">
           <h3>Pencarian gagal</h3>
           <p>${esc(err.message||'Terjadi kesalahan saat mencari.')}</p>
@@ -5699,8 +5698,7 @@ ${productPricingModesMarkup('FIXED')}
             data-search-retry
           >Coba lagi</button>
         </div>
-      `;
-      root.removeAttribute('aria-busy');
+      `);
     }
   }
 

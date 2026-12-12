@@ -19,7 +19,7 @@
         ).trim();
       %>
 
-      <div class="detail-image-frame">
+      <div class="detail-image-frame" data-image-skeleton <%= providerProductCoverUrl ? 'data-image-loading aria-busy="true"' : '' %>>
         <img
           <% if(providerProductCoverUrl){ %>
             src="<%= providerProductCoverUrl %>"
@@ -28,6 +28,7 @@
           class="detail-image"
           loading="eager"
           decoding="async"
+          data-image-skeleton-target
           data-image-fallback
           data-product-variant-selected-icon
           data-product-variant-default-src="<%= providerProductCoverUrl %>"
@@ -154,7 +155,7 @@
             aria-pressed="false"
             <%= canPurchase ? '' : 'disabled' %>
           >
-            <span class="product-variant-option-icon" aria-hidden="true">
+            <span class="product-variant-option-icon" data-image-skeleton <%= (variant.icon_url||providerProductCoverUrl) ? 'data-image-loading' : '' %> aria-hidden="true">
               <% if(variant.icon_url||providerProductCoverUrl){ %>
                 <img
                   src="<%= variant.icon_url||providerProductCoverUrl %>"
@@ -163,6 +164,7 @@
                   height="38"
                   loading="lazy"
                   decoding="async"
+                  data-image-skeleton-target
                 >
               <% } else { %>
                 <%- icon('package') %>
@@ -740,7 +742,7 @@
                 href="/store/dwigital/<%= product.provider_type %>/<%= encodeURIComponent(product.provider_product_id) %>"
                 aria-label="Lihat detail <%= product.display_name %>"
               >
-                <div class="product-thumb-wrap">
+                <div class="product-thumb-wrap" data-image-skeleton <%= product.cover_url ? 'data-image-loading aria-busy="true"' : '' %>>
                   <% if(product.cover_url){ %>
                     <img
                       class="product-thumb"
@@ -750,6 +752,7 @@
                       height="600"
                       loading="lazy"
                       decoding="async"
+                      data-image-skeleton-target
                     >
                   <% } else { %>
                     <div class="image-fallback">
