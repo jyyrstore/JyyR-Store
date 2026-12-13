@@ -22,6 +22,7 @@ const {safeNextPath}=require('../utils/url');
 const {setAuthSession}=require('../utils/auth-session');
 const {pageParams,paginationUrl}=require('../utils/pagination');
 const {paginationMeta}=require('../utils/pagination-meta');
+const {createSeo}=require('../utils/seo');
 
 const OWNER_PAGE_SIZE=10;
 
@@ -33,7 +34,7 @@ function ownerPager(req){
 }
 
 function base(req, extra={}) {
-  return {
+  const data={
     title:"Jyyr Store",
     req,
     csrfToken:req.csrfToken?.() || null,
@@ -41,6 +42,17 @@ function base(req, extra={}) {
       paginationUrl(req,param,page,query),
     ...extra
   };
+  data.seo=createSeo(req,{
+    appName:loadEnv().APP_NAME,
+    appUrl:loadEnv().APP_URL,
+    title:data.title,
+    product:data.product,
+    providerProduct:data.providerProduct,
+    categories:data.categories,
+    view:data.view,
+    legalTitle:data.legalTitle
+  });
+  return data;
 }
 function configurationPage(req,res) {
   const env = loadEnv();
