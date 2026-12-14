@@ -7270,6 +7270,405 @@ document.addEventListener('click', async event => {
   }
 });
 
+/* Owner Sprintpedia deposit */
+(()=>{
+  const root=document.querySelector('[data-sprintpedia-deposit]');
+  if(!root)return;
+  const form=root.querySelector('[data-sprintpedia-deposit-form]');
+  const message=root.querySelector('[data-sprintpedia-deposit-message]');
+  const result=root.querySelector('[data-sprintpedia-deposit-result]');
+  const submit=form?.querySelector('[data-sprintpedia-deposit-submit]');
+  const methodSelect=form?.elements.method;
+  const methodTrigger=form?.querySelector('[data-jyyr-select-trigger]');
+  const methodMenu=form?.querySelector('[data-jyyr-select-menu]');
+  const amountInput=form?.elements.amount;
+  const phoneField=form?.querySelector('[data-sprintpedia-phone-field]');
+  const phoneInput=form?.elements.phoneNumber;
+  const limits=root.querySelector('[data-sprintpedia-deposit-limits]');
+  const history=root.parentElement?.querySelector('[data-sprintpedia-deposit-history]');
+  const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
+  const money=value=>window.JYYR?.formatIDR?.(value)||`Rp ${Number(value||0).toLocaleString('id-ID')}`;
+  const providerBalanceMoney=value=>`Rp${Number(value||0).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+  const formatDeadline=value=>{
+    const date=new Date(value);
+    return Number.isNaN(date.getTime())?'—':`${date.toLocaleString('id-ID',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'})} WIB`;
+  };
+  const scheduleDepositExpiry=card=>{
+    if(card?.querySelector('[data-sprintpedia-history-status]')?.textContent.trim()!=='PENDING')return;
+    const expiresAt=Date.parse(card?.dataset.sprintpediaExpiresAt||'');
+    if(!Number.isFinite(expiresAt))return;
+    window.setTimeout(()=>window.location.reload(),Math.max(0,expiresAt-Date.now())+250);
+  };
+  history?.querySelectorAll('[data-sprintpedia-expires-at]').forEach(scheduleDepositExpiry);
+  const balanceDisplay=root.parentElement?.querySelector('[data-sprintpedia-live-balance]');
+  const balanceChecked=root.parentElement?.querySelector('[data-sprintpedia-balance-checked]');
+  const balanceCountdown=root.parentElement?.querySelector('[data-sprintpedia-balance-countdown]');
+  const balanceRefreshButton=root.parentElement?.querySelector('[data-sprintpedia-balance-refresh]');
+  const balanceCacheKey='jyyr-sprintpedia-live-balance';
+  let balanceRefreshSeconds=300;
+  let balanceRefreshBusy=false;
+  const updateBalanceChecked=timestamp=>{
+    const checkedAt=new Date(timestamp);
+    if(balanceChecked&&Number.isFinite(checkedAt.getTime())){
+      balanceChecked.textContent=checkedAt.toLocaleString('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'});
+    }
+  };
+  const readBalanceCache=()=>{
+    try{
+      const cached=JSON.parse(sessionStorage.getItem(balanceCacheKey)||'null');
+      if(Number.isFinite(Number(cached?.balance))&&Number(cached.balance)>=0&&Number.isFinite(Number(cached?.checkedAt)))return cached;
+    }catch{
+      return null;
+    }
+    return null;
+  };
+  const saveBalanceCache=(balance,checkedAt)=>{
+    try{sessionStorage.setItem(balanceCacheKey,JSON.stringify({balance,checkedAt}));}catch{
+      // The countdown still works when browser storage is unavailable.
+    }
+  };
+  const renderBalanceCountdown=()=>{
+    if(!balanceCountdown)return;
+    const minutes=Math.floor(balanceRefreshSeconds/60);
+    const seconds=balanceRefreshSeconds%60;
+    balanceCountdown.textContent=`${minutes}.${String(seconds).padStart(2,'0')}`;
+  };
+  const refreshProviderBalance=async(manual=false)=>{
+    if(balanceRefreshBusy)return;
+    balanceRefreshBusy=true;
+    let refreshSucceeded=false;
+    if(balanceRefreshButton)balanceRefreshButton.disabled=true;
+    try{
+      const data=await window.JYYRApi.request('/api/owner/sprintpedia/balance');
+      const balance=Number(data?.balance);
+      if(!Number.isFinite(balance)||balance<0)throw new Error('Saldo provider tidak valid.');
+      if(balanceDisplay)balanceDisplay.textContent=providerBalanceMoney(balance);
+      const checkedAt=Date.parse(data?.refreshedAt)||Date.now();
+      updateBalanceChecked(checkedAt);
+      saveBalanceCache(balance,checkedAt);
+      refreshSucceeded=true;
+    }catch(error){
+      if(manual)window.JYYRToast?.error(error.message||'Saldo provider gagal diperbarui.');
+    }finally{
+      balanceRefreshBusy=false;
+      if(balanceRefreshButton)balanceRefreshButton.disabled=false;
+      balanceRefreshSeconds=refreshSucceeded?300:30;
+      renderBalanceCountdown();
+    }
+  };
+  const cachedBalance=readBalanceCache();
+  if(cachedBalance){
+    if(balanceDisplay)balanceDisplay.textContent=providerBalanceMoney(cachedBalance.balance);
+    updateBalanceChecked(Number(cachedBalance.checkedAt));
+    balanceRefreshSeconds=Math.min(300,Math.max(0,300-Math.floor((Date.now()-Number(cachedBalance.checkedAt))/1000)));
+  }
+  renderBalanceCountdown();
+  balanceRefreshButton?.addEventListener('click',()=>refreshProviderBalance(true));
+  window.setInterval(()=>{
+    if(balanceRefreshBusy)return;
+    balanceRefreshSeconds-=1;
+    if(balanceRefreshSeconds<=0){
+      balanceRefreshSeconds=0;
+      renderBalanceCountdown();
+      refreshProviderBalance(false);
+      return;
+    }
+    renderBalanceCountdown();
+  },1000);
+  if(!cachedBalance||balanceRefreshSeconds===0)refreshProviderBalance(false);
+  const addHistoryEntry=entry=>{
+    const list=history?.querySelector('[data-sprintpedia-deposit-history-list]');
+    if(!list||!entry)return;
+    const date=new Date(entry.created_at);
+    const time=Number.isNaN(date.getTime())?'—':date.toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'});
+    const expiresAt=new Date(date.getTime()+60*60*1000).toISOString();
+    const actions=`<div class="sprintpedia-deposit-history-actions"><button class="button button-secondary button-small sprintpedia-cancel-button" type="button" data-sprintpedia-deposit-cancel="${esc(entry.id)}">Batalkan</button>${entry.invoice_url?`<a class="button button-secondary button-small sprintpedia-invoice-button" href="${esc(entry.invoice_url)}" target="_blank" rel="noopener noreferrer" data-sprintpedia-invoice>Buka Invoice</a>`:'<button class="button button-secondary button-small" type="button" disabled data-sprintpedia-invoice title="Invoice tidak disertakan API Sprintpedia">Invoice tidak tersedia</button>'}</div>`;
+    const card=document.createElement('article');
+    card.className='dwigital-deposit-card sprintpedia-deposit-history-card';
+    card.dataset.sprintpediaHistoryEntry=entry.id;
+    card.dataset.sprintpediaExpiresAt=expiresAt;
+    card.innerHTML=`<div class="dwigital-deposit-heading"><div class="sprintpedia-deposit-history-title"><strong>ID Provider #${esc(entry.provider_deposit_id)}</strong><small>${esc(entry.payment_method)}</small></div><span data-sprintpedia-history-status class="dwigital-status dwigital-status-${esc(String(entry.transaction_status||'PENDING').toLowerCase())}">${esc(entry.transaction_status||'PENDING')}</span></div><small class="sprintpedia-deposit-expiry">Batas Pembayaran: ${esc(formatDeadline(expiresAt))}</small><dl><div class="sprintpedia-deposit-history-metric"><dt>Jumlah</dt><dd>${esc(money(entry.amount))}</dd></div><div class="sprintpedia-deposit-history-metric"><dt>Saldo Didapat</dt><dd>${esc(providerBalanceMoney(entry.credited_balance))}</dd></div><div class="sprintpedia-deposit-history-metric"><dt>Tanggal/Waktu</dt><dd>${esc(time)}</dd></div></dl>${actions}`;
+    list.prepend(card);
+    scheduleDepositExpiry(card);
+    const empty=history.querySelector('[data-sprintpedia-deposit-history-empty]');
+    if(empty)empty.hidden=true;
+    const count=history.querySelector('[data-sprintpedia-deposit-history-count]');
+    if(count){const parsed=Number.parseInt(count.textContent,10)||0;count.textContent=`${parsed+1} transaksi`;}
+  };
+  history?.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-sprintpedia-deposit-cancel]');
+    if(!button)return;
+    const depositId=button.dataset.sprintpediaDepositCancel;
+    button.disabled=true;
+    try{
+      const result=await window.JYYRApi.request(`/api/owner/sprintpedia/deposits/${encodeURIComponent(depositId)}/cancel`,{method:'POST',body:{}});
+      const card=button.closest('[data-sprintpedia-history-entry]');
+      const status=card?.querySelector('[data-sprintpedia-history-status]');
+      const nextStatus=result?.status||'CANCELED';
+      if(status){status.textContent=nextStatus;status.className=`dwigital-status dwigital-status-${nextStatus.toLowerCase()}`;}
+      card?.querySelector('[data-sprintpedia-invoice]')?.remove();
+      button.remove();
+    }catch(error){
+      button.disabled=false;
+      window.JYYRToast?.error(error.message||'Deposit tidak dapat dibatalkan.');
+    }
+  });
+  const methodCategory=name=>{
+    const normalized=String(name||'').toUpperCase();
+    if(/CRYPTO|CRYPTOMUS/.test(normalized))return 'Cryptocurrency';
+    if(/QRIS/.test(normalized))return 'QRIS';
+    if(/\bOVO\b|\bDANA\b|E-WALLET|EWALLET/.test(normalized))return 'E-Wallet';
+    if(/VIRTUAL ACCOUNT|\bVA\b|MUAMALAT|OCBC|\bBSI\b|DANAMON|PERMATA|MANDIRI|\bBNI\b|\bCIMB\b|\bBRI\b/.test(normalized)||(/BCA/.test(normalized)&&/VIRTUAL|\bVA\b/.test(normalized)))return 'Virtual Account';
+    return 'Bank';
+  };
+  const methodBonus=(name,category)=>{
+    const normalized=String(name||'').toUpperCase();
+    if(category==='Bank'&&normalized.includes('BCA'))return '10–20%';
+    if(category==='Cryptocurrency')return '5–8%';
+    return '10–10%';
+  };
+  const loadMethods=async()=>{
+    try{
+      const methods=await window.JYYRApi.request('/api/owner/sprintpedia/deposit-methods');
+      if(!Array.isArray(methods)||!methods.length)throw new Error('Metode deposit Sprintpedia belum tersedia.');
+      const grouped=new Map();
+      methods.forEach(item=>{
+        const category=methodCategory(item.name);
+        if(!grouped.has(category))grouped.set(category,[]);
+        grouped.get(category).push(item);
+      });
+      const categoryOrder=['Bank','Cryptocurrency','E-Wallet','QRIS','Virtual Account'];
+      methodMenu.innerHTML=categoryOrder.filter(category=>grouped.has(category)).map(category=>{
+        const options=grouped.get(category).map(item=>{
+          const recommended=category==='Bank'&&String(item.name).toUpperCase().includes('BCA');
+          const label=`${item.name}${recommended?' [RECOMMENDED]':''}`;
+          const bonus=methodBonus(item.name,category);
+          return `<button class="jyyr-select-option sprintpedia-deposit-method-option" type="button" role="option" data-jyyr-select-option data-value="${esc(item.method)}" data-label="${esc(label)}" data-category="${category}" data-min="${Number(item.min)}" data-max="${Number(item.max)}"><span class="sprintpedia-deposit-method-name">${esc(item.name)}${recommended?' <b>[RECOMMENDED]</b>':''}</span><small>Bonus ${bonus}</small></button>`;
+        }).join('');
+        return `<div class="sprintpedia-deposit-method-group" role="group" aria-label="${category}"><strong>${category}</strong>${options}</div>`;
+      }).join('');
+      methodSelect.value=String(methods[0].method);
+      root.querySelector('[data-jyyr-select-label]').textContent=methods[0].name;
+      methodTrigger.disabled=false;
+      submit.disabled=false;
+      methodSelect.dispatchEvent(new Event('change',{bubbles:true}));
+      updateLimits();
+    }catch(error){
+      methodMenu.innerHTML='<button class="jyyr-select-option" type="button" role="option" data-jyyr-select-option data-value="" data-label="Metode deposit tidak dapat dimuat" disabled>Metode deposit tidak dapat dimuat</button>';
+      root.querySelector('[data-jyyr-select-label]').textContent='Metode deposit tidak dapat dimuat';
+      if(message){message.textContent=error.message||'Metode deposit Sprintpedia gagal dimuat.';message.classList.add('is-error');}
+    }
+  };
+  const updateLimits=()=>{
+    const option=[...(methodMenu?.querySelectorAll('[data-jyyr-select-option]')||[])]
+      .find(item=>item.dataset.value===String(methodSelect?.value||''));
+    const min=Number(option?.dataset.min),max=Number(option?.dataset.max);
+    const needsPhone=option?.dataset.category==='E-Wallet';
+    if(phoneField)phoneField.hidden=!needsPhone;
+    if(phoneInput){
+      phoneInput.required=needsPhone;
+      if(!needsPhone)phoneInput.value='';
+    }
+    if(Number.isSafeInteger(min)&&Number.isSafeInteger(max)){
+      amountInput.min=String(min);
+      amountInput.max=String(max);
+      if(limits)limits.textContent=`Batas ${option.textContent}: ${money(min)}–${money(max)}. Jika request timeout, periksa riwayat deposit provider sebelum mencoba lagi.`;
+    }
+  };
+  methodSelect?.addEventListener('change',updateLimits);
+  loadMethods();
+  form?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(submit?.disabled)return;
+    if(message){message.textContent='';message.classList.remove('is-error');}
+    if(result){result.hidden=true;result.innerHTML='';}
+    const data=new FormData(form);
+    const amount=Number(data.get('amount'));
+    const selectedMethod=[...(methodMenu?.querySelectorAll('[data-jyyr-select-option]')||[])]
+      .find(item=>item.dataset.value===String(methodSelect?.value||''));
+    const min=Number(selectedMethod?.dataset.min),max=Number(selectedMethod?.dataset.max);
+    if(!Number.isSafeInteger(amount)||amount<min||amount>max){
+      if(message){message.textContent=`Nominal deposit harus ${money(min)}–${money(max)} untuk metode ini.`;message.classList.add('is-error');}
+      return;
+    }
+    submit.disabled=true;
+    submit.textContent='Mengirim…';
+    try{
+      const deposit=await window.JYYRApi.request('/api/owner/sprintpedia/deposit',{
+        method:'POST',body:{method:String(data.get('method')||'').trim(),amount,
+          phoneNumber:String(data.get('phoneNumber')||'').trim()||undefined}
+      });
+      if(result){
+        const checkout=deposit.redirectUrl?`<a class="button button-secondary button-small" href="${esc(deposit.redirectUrl)}" target="_blank" rel="noopener noreferrer">Lanjutkan pembayaran</a>`:'';
+        result.innerHTML=`<article class="dwigital-deposit-card"><div class="dwigital-deposit-heading"><strong>Deposit #${esc(deposit.depositId)}</strong><span class="dwigital-status dwigital-status-pending">Menunggu pembayaran</span></div><dl><div><dt>Nominal</dt><dd>${esc(money(deposit.amount))}</dd></div><div><dt>Saldo provider tertera</dt><dd>${esc(providerBalanceMoney(deposit.balance))}</dd></div></dl><p>${esc(deposit.description)}</p>${checkout}</article>`;
+        result.hidden=false;
+      }
+      if(message)message.textContent='Instruksi deposit berhasil dibuat.';
+      if(deposit.historyEntry)addHistoryEntry(deposit.historyEntry);
+      if(!deposit.historySaved&&message){message.textContent='Deposit berhasil dibuat, tetapi gagal tersimpan ke riwayat lokal. Catat ID provider ini sebelum meninggalkan halaman.';message.classList.add('is-error');}
+    }catch(error){
+      if(message){message.textContent=`${error.message||'Deposit gagal dibuat.'} Jika hasil request tidak pasti, periksa riwayat deposit Sprintpedia sebelum mencoba lagi.`;message.classList.add('is-error');}
+    }finally{
+      submit.disabled=false;
+      submit.textContent='Buat instruksi deposit';
+    }
+  });
+})();
+
+/* Owner Dwigital finance */
+(()=>{
+  const root=document.querySelector('[data-owner-dwigital-finance]');
+  if(!root)return;
+  const api=window.JYYRApi;
+  const form=root.querySelector('[data-dwigital-deposit-form]');
+  const message=root.querySelector('[data-dwigital-message]');
+  const current=root.querySelector('[data-dwigital-current-deposit]');
+  const amountInput=form?.elements.amount;
+  const pendingKey='jyyr-dwigital-deposit-request';
+  const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
+
+  const getPending=()=>{
+    try{return JSON.parse(sessionStorage.getItem(pendingKey)||'null');}catch{return null;}
+  };
+  const setMessage=(text,isError=false)=>{
+    if(!message)return;
+    message.textContent=text;
+    message.classList.toggle('is-error',isError);
+  };
+  const money=value=>window.JYYR?.formatIDR?.(value)||`Rp ${Number(value||0).toLocaleString('id-ID')}`;
+  const safeCheckout=value=>{
+    try{const url=new URL(String(value||''));return url.protocol==='https:'?url.href:'';}catch{return '';}
+  };
+  const renderDeposit=deposit=>{
+    if(!current||!deposit)return;
+    const checkout=safeCheckout(deposit.checkout_url);
+    current.hidden=false;
+    current.innerHTML=`<article class="dwigital-deposit-card"><div class="dwigital-deposit-heading"><strong>${esc(deposit.ref_id||'Menunggu rekonsiliasi')}</strong><span class="dwigital-status dwigital-status-${esc(deposit.status)}">${esc(deposit.status)}</span></div><dl><div><dt>Deposit</dt><dd>${esc(money(deposit.amount))}</dd></div><div><dt>Biaya QRIS</dt><dd>${esc(money(deposit.fee_customer))}</dd></div><div><dt>Total bayar</dt><dd>${esc(money(deposit.total_amount))}</dd></div></dl>${checkout?`<a class="button button-secondary button-small" href="${esc(checkout)}" target="_blank" rel="noopener noreferrer">Buka checkout Dwigital</a>`:''}${deposit.qr_string?`<details><summary>Lihat QR string</summary><textarea readonly rows="3">${esc(deposit.qr_string)}</textarea><button type="button" class="button button-secondary button-small" data-copy-qr>Salin QR string</button></details>`:''}</article>`;
+  };
+  const refreshBalance=async()=>{
+    const data=await api.request('/api/owner/dwigital-finance');
+    const balance=data.balance||{};
+    const balanceNode=root.querySelector('[data-dwigital-balance]');
+    const environment=root.querySelector('[data-dwigital-environment]');
+    const tier=root.querySelector('[data-dwigital-tier]');
+    const dailyLimit=root.querySelector('[data-dwigital-daily-limit]');
+    const spent=root.querySelector('[data-dwigital-spent]');
+    const refreshed=root.querySelector('[data-dwigital-refreshed]');
+    if(balanceNode)balanceNode.textContent=balance.balance===undefined?'—':money(balance.balance);
+    if(environment)environment.textContent=data.environment||'unavailable';
+    if(tier)tier.textContent=balance.tier||'—';
+    if(dailyLimit)dailyLimit.textContent=balance.daily_limit===undefined?'—':money(balance.daily_limit);
+    if(spent)spent.textContent=balance.spent_today===undefined?'—':money(balance.spent_today);
+    if(refreshed)refreshed.textContent=data.refreshedAt||'';
+    const warning=root.querySelector('[data-dwigital-balance-message]');
+    if(warning)warning.hidden=!data.balanceError;
+    return data;
+  };
+
+  const pending=getPending();
+  if(pending&&amountInput&&Number.isSafeInteger(pending.amount)){
+    amountInput.value=String(pending.amount);
+    amountInput.disabled=true;
+    setMessage('Melanjutkan permintaan top up sebelumnya dengan kunci yang sama.');
+  }
+
+  form?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const amount=Number(amountInput?.value);
+    if(!Number.isSafeInteger(amount)||amount<10000||amount>2000000){
+      setMessage('Nominal harus bilangan bulat Rp10.000–Rp2.000.000.',true);
+      return;
+    }
+    let requestState=getPending();
+    if(!requestState||requestState.amount!==amount){
+      requestState={amount,key:crypto.randomUUID()};
+      sessionStorage.setItem(pendingKey,JSON.stringify(requestState));
+    }
+    if(amountInput)amountInput.disabled=true;
+    const submit=form.querySelector('[data-dwigital-create]');
+    if(submit)submit.disabled=true;
+    setMessage('Menghubungi Dwigital…');
+    try{
+      const result=await api.request('/api/owner/dwigital-finance/deposits',{
+        method:'POST',body:{amount,idempotencyKey:requestState.key}
+      });
+      sessionStorage.removeItem(pendingKey);
+      renderDeposit(result.deposit||result);
+      setMessage('Instruksi top up berhasil dibuat. Periksa biaya QRIS dan total sebelum membayar.');
+      if((result.deposit||result).status==='paid')await refreshBalance();
+      window.setTimeout(()=>window.location.reload(),1200);
+    }catch(error){
+      if(error.code&&error.code!=='DWIGITAL_DEPOSIT_RESULT_UNKNOWN'){
+        sessionStorage.removeItem(pendingKey);
+        if(amountInput)amountInput.disabled=false;
+      }
+      setMessage(error.code==='DWIGITAL_DEPOSIT_RESULT_UNKNOWN'
+        ?'Hasil deposit belum diketahui. Top up baru ditahan; halaman akan dimuat ulang untuk rekonsiliasi.'
+        :(error.message||'Deposit tidak dapat dibuat.'),true);
+      if(error.code==='DWIGITAL_DEPOSIT_RESULT_UNKNOWN')window.setTimeout(()=>window.location.reload(),1200);
+      else if(submit)submit.disabled=false;
+    }
+  });
+
+  root.querySelector('[data-dwigital-refresh]')?.addEventListener('click',async event=>{
+    const button=event.currentTarget;
+    button.disabled=true;
+    try{await refreshBalance();setMessage('Saldo Dwigital diperbarui.');}
+    catch(error){setMessage(error.message||'Saldo live belum dapat dimuat.',true);}
+    finally{button.disabled=false;}
+  });
+
+  root.addEventListener('click',async event=>{
+    const statusButton=event.target.closest('[data-dwigital-status]');
+    if(statusButton){
+      statusButton.disabled=true;
+      try{
+        await api.request(`/api/owner/dwigital-finance/deposits/${encodeURIComponent(statusButton.dataset.dwigitalStatus)}/status`);
+        window.location.reload();
+      }catch(error){setMessage(error.message||'Status deposit belum dapat diperbarui.',true);statusButton.disabled=false;}
+      return;
+    }
+    const copyButton=event.target.closest('[data-copy-qr]');
+    if(copyButton){
+      const text=copyButton.closest('details')?.querySelector('textarea')?.value||'';
+      try{await navigator.clipboard.writeText(text);window.JYYRToast?.success('QR string berhasil disalin.');}
+      catch{setMessage('QR string tidak dapat disalin otomatis. Silakan salin teks secara manual.',true);}
+      return;
+    }
+    const confirmButton=event.target.closest('[data-reconcile-not-created]');
+    if(confirmButton){
+      const reconcileForm=confirmButton.closest('[data-dwigital-reconcile-form]');
+      const reason=String(reconcileForm?.elements.reason?.value||'').trim();
+      if(reason.length<5){setMessage('Isi alasan rekonsiliasi minimal 5 karakter.',true);return;}
+      confirmButton.disabled=true;
+      try{
+        await api.request(`/api/owner/dwigital-finance/deposits/${encodeURIComponent(reconcileForm.dataset.depositId)}/reconcile`,{
+          method:'POST',body:{confirmedNotCreated:true,reason}
+        });
+        sessionStorage.removeItem(pendingKey);
+        window.location.reload();
+      }catch(error){setMessage(error.message||'Rekonsiliasi gagal.',true);confirmButton.disabled=false;}
+    }
+  });
+
+  root.querySelector('[data-dwigital-reconcile-form]')?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const reconcileForm=event.currentTarget;
+    const providerRefId=String(reconcileForm.elements.providerRefId?.value||'').trim();
+    const reason=String(reconcileForm.elements.reason?.value||'').trim();
+    if(!providerRefId||reason.length<5){setMessage('Masukkan reference dan alasan rekonsiliasi yang benar.',true);return;}
+    const button=reconcileForm.querySelector('[data-reconcile-link]');
+    button.disabled=true;
+    try{
+      await api.request(`/api/owner/dwigital-finance/deposits/${encodeURIComponent(reconcileForm.dataset.depositId)}/reconcile`,{
+        method:'POST',body:{providerRefId,reason}
+      });
+      sessionStorage.removeItem(pendingKey);
+      window.location.reload();
+    }catch(error){setMessage(error.message||'Reference atau nominal tidak cocok.',true);button.disabled=false;}
+  });
+})();
+
 /* JYYR HISTORY REFERENCE COPY */
 document.addEventListener('click', async event => {
   const button = event.target instanceof Element

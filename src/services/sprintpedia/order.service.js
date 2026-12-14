@@ -148,6 +148,9 @@ function validateOrderInput(service,input={}){
 }
 
 function getSprintpediaCheckoutReadiness(env={},gatewayReadiness=getBuatQrisReadiness(env,{paymentMode:'LIVE'})){
+  const depositRequestFormat=['application/json','application/x-www-form-urlencoded']
+    .includes(String(env.SPRINTPEDIA_REQUEST_CONTENT_TYPE||'').trim().toLowerCase());
+  const deposit={ready:Boolean(env.SPRINTPEDIA_SECRET_KEY&&env.SPRINTPEDIA_API_KEY&&depositRequestFormat)};
   const orderAcceptance={
     ready:env.SPRINTPEDIA_ORDERABILITY_ENABLED===true&&
       env.SPRINTPEDIA_ORDER_REQUEST_VERIFIED===true&&
@@ -181,7 +184,7 @@ function getSprintpediaCheckoutReadiness(env={},gatewayReadiness=getBuatQrisRead
     ready:checkout.ready&&gateway.ready&&sprintpediaBuatQrisGate.ready,
     blockers:[...checkoutBlockers,...gatewayBlockers]
   };
-  return {gateway,sprintpediaBuatQrisGate,orderAcceptance,supplierBalance,reservation,supplierSubmission,fulfillment,checkout,buatQrisCheckout};
+  return {gateway,deposit,sprintpediaBuatQrisGate,orderAcceptance,supplierBalance,reservation,supplierSubmission,fulfillment,checkout,buatQrisCheckout};
 }
 
 function createSprintpediaPurchaseService(dependencies={}){

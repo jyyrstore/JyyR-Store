@@ -1,0 +1,58 @@
+<% const finance=dwigitalFinance||{balance:null,deposits:[],unresolved:null}; const balance=finance.balance||{}; const openAttempt=finance.unresolved; %>
+<section class="owner-dwigital-finance" data-owner-dwigital-finance data-csrf-token="<%= csrfToken||'' %>">
+  <section class="panel owner-finance-panel" aria-labelledby="dwigital-balance-title">
+    <div class="owner-finance-panel-heading">
+      <div><span class="eyebrow">Saldo Provider</span><h2 id="dwigital-balance-title">Akun Dwigital</h2></div>
+      <button class="button button-secondary button-small" type="button" data-dwigital-refresh>Perbarui saldo</button>
+    </div>
+    <div class="owner-finance-capital-grid">
+      <div class="owner-finance-balance-card"><span>Saldo Dwigital</span><strong data-dwigital-balance><%= balance.balance===undefined?'—':formatIDR(balance.balance) %></strong><small>Lingkungan <b data-dwigital-environment><%= finance.environment||'unavailable' %></b> · diperbarui <time data-dwigital-refreshed><%= finance.refreshedAt||'belum tersedia' %></time></small></div>
+      <div class="owner-finance-check"><span>Tier</span><strong data-dwigital-tier><%= balance.tier||'—' %></strong><small>Batas harian <b data-dwigital-daily-limit><%= balance.daily_limit===undefined?'—':formatIDR(balance.daily_limit) %></b></small></div>
+      <div class="owner-finance-check"><span>Terpakai hari ini</span><strong data-dwigital-spent><%= balance.spent_today===undefined?'—':formatIDR(balance.spent_today) %></strong><small>Data dibaca langsung dari API Dwigital.</small></div>
+    </div>
+    <p class="owner-finance-notice" data-dwigital-balance-message <%= finance.balanceError?'':'hidden' %>>Saldo live tidak dapat dimuat sekarang. Riwayat deposit lokal tetap tersedia.</p>
+  </section>
+
+  <section class="panel owner-finance-panel" aria-labelledby="dwigital-topup-title">
+    <div class="owner-finance-panel-heading"><div><span class="eyebrow">Isi Saldo Provider</span><h2 id="dwigital-topup-title">Top up melalui QRIS</h2></div></div>
+    <% if(openAttempt){ %>
+      <div class="dwigital-unknown-notice" data-dwigital-unknown>
+        <strong>Top up baru ditahan sampai rekonsiliasi selesai.</strong>
+        <p>Hasil request <%= openAttempt.status==='creating'?'sedang dipastikan':'belum diketahui' %>. Periksa transaksi di akun Dwigital sebelum mengirim deposit lain.</p>
+        <form data-dwigital-reconcile-form data-deposit-id="<%= openAttempt.id %>">
+          <label>Reference dari dashboard Dwigital<input name="providerRefId" maxlength="128" autocomplete="off" placeholder="Masukkan reference jika deposit ditemukan"></label>
+          <label>Alasan / catatan rekonsiliasi<input name="reason" required minlength="5" maxlength="500" placeholder="Contoh: dicocokkan dengan riwayat deposit Dwigital"></label>
+          <div class="dwigital-finance-actions"><button class="button button-primary" type="submit" data-reconcile-link>Hubungkan reference</button><button class="button button-secondary" type="button" data-reconcile-not-created>Konfirmasi tidak dibuat</button></div>
+          <small>Konfirmasi “tidak dibuat” hanya setelah pemeriksaan manual di akun Dwigital.</small>
+        </form>
+      </div>
+    <% } %>
+    <form class="dwigital-deposit-form" data-dwigital-deposit-form aria-disabled="<%= openAttempt?'true':'false' %>">
+      <label>Nominal deposit (Rp)
+        <input type="number" name="amount" min="10000" max="2000000" step="1" required inputmode="numeric" placeholder="Contoh: 50000" <%= openAttempt?'disabled':'' %>>
+      </label>
+      <p class="owner-finance-help">Nominal deposit Rp10.000–Rp2.000.000. Biaya QRIS dan total pembayaran akan ditampilkan setelah Dwigital membuat instruksi.</p>
+      <button class="button button-primary" type="submit" <%= openAttempt?'disabled':'' %> data-dwigital-create>Buat QRIS top up</button>
+    </form>
+    <p class="dwigital-finance-message" role="status" aria-live="polite" data-dwigital-message></p>
+    <div class="dwigital-current-deposit" data-dwigital-current-deposit hidden></div>
+  </section>
+
+  <section class="panel owner-finance-panel" aria-labelledby="dwigital-history-title">
+    <div class="owner-finance-panel-heading"><div><span class="eyebrow">Ledger Lokal</span><h2 id="dwigital-history-title">Riwayat deposit</h2></div><span class="owner-finance-count"><%= finance.deposits?.length||0 %> catatan</span></div>
+    <% if(!finance.deposits?.length){ %><div class="owner-finance-empty" data-dwigital-empty>Belum ada riwayat deposit.</div><% } %>
+    <div class="dwigital-deposit-list" data-dwigital-deposit-list>
+      <% (finance.deposits||[]).forEach(deposit=>{ %>
+        <article class="dwigital-deposit-card" data-dwigital-deposit="<%= deposit.id %>">
+          <div class="dwigital-deposit-heading"><strong><%= deposit.ref_id||'Menunggu rekonsiliasi' %></strong><span class="dwigital-status dwigital-status-<%= deposit.status %>"><%= deposit.status %></span></div>
+          <dl><div><dt>Deposit</dt><dd><%= formatIDR(deposit.amount) %></dd></div><div><dt>Biaya QRIS</dt><dd><%= deposit.fee_customer===null?'—':formatIDR(deposit.fee_customer) %></dd></div><div><dt>Total bayar</dt><dd><%= deposit.total_amount===null?'—':formatIDR(deposit.total_amount) %></dd></div><% if(deposit.bonus_amount){ %><div><dt>Bonus</dt><dd><%= formatIDR(deposit.bonus_amount) %></dd></div><% } %></dl>
+          <% if(deposit.expires_at){ %><p class="dwigital-deposit-expiry">Berlaku sampai <time><%= formatDate(deposit.expires_at) %></time></p><% } %>
+          <% if(deposit.checkout_url){ %><a class="button button-secondary button-small" href="<%= deposit.checkout_url %>" target="_blank" rel="noopener noreferrer">Buka checkout Dwigital</a><% } %>
+          <% if(deposit.qr_string){ %><details><summary>Lihat QR string</summary><textarea readonly rows="3"><%= deposit.qr_string %></textarea><button type="button" class="button button-secondary button-small" data-copy-qr>Salin QR string</button></details><% } %>
+          <% if(deposit.status==='pending'&&deposit.ref_id){ %><button type="button" class="button button-secondary button-small" data-dwigital-status="<%= deposit.id %>">Periksa status</button><% } %>
+          <small>Dibuat <%= formatDate(deposit.created_at) %></small>
+        </article>
+      <% }) %>
+    </div>
+  </section>
+</section>

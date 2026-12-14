@@ -4,6 +4,7 @@ const {requireAuth}=require('../middleware/auth.middleware');
 const {requireOwner}=require('../middleware/role.middleware');
 const page=require('../controllers/page.controller');
 const api=require('../controllers/api.controller');
+const dwigitalFinance=require('../controllers/dwigital-finance.controller');
 const {validate}=require('../middleware/validation.middleware');
 const {sensitiveRateLimit}=require('../middleware/security.middleware');
 const {z}=require('zod');
@@ -370,7 +371,7 @@ pageRouter.get('/delivery',requireAuth,asyncHandler(page.delivery));
 
 const owner=express.Router(); owner.use(requireAuth,requireOwner);
 owner.get('/provider-products',asyncHandler(page.ownerPage('provider-products')));
-const ownerSections=['dashboard','products','categories','font','icon','orders','payments','deposits','sprintpedia-finance','users','roles','tickets','messages','services','information','faq','notifications','maintenance','storage','activity','login-history','reports','top-orders','refunds','settings','system'];
+const ownerSections=['dashboard','products','categories','font','icon','orders','payments','deposits','sprintpedia-finance','dwigital-finance','users','roles','tickets','messages','services','information','faq','notifications','maintenance','storage','activity','login-history','reports','top-orders','refunds','settings','system'];
 for(const s of ownerSections){ owner.get('/'+s,asyncHandler(page.ownerPage(s))); }
 owner.get('/security',(req,res)=>res.redirect('/owner/login-history'));
 owner.get('/messages/:id',asyncHandler(page.ownerMessageDetail));
@@ -555,7 +556,26 @@ apiRouter.get('/information',asyncHandler(api.contentController.information));
 apiRouter.get('/search',asyncHandler(api.contentController.search));
 
 const ownerApi=express.Router(); ownerApi.use(requireAuth,requireOwner);
+ownerApi.get('/dwigital-finance',asyncHandler(dwigitalFinance.dashboard));
+ownerApi.post('/dwigital-finance/deposits',sensitiveRateLimit(),validate(z.object({
+  amount:z.coerce.number().int().min(10000).max(2000000),
+  idempotencyKey:z.string().regex(/^[A-Za-z0-9_-]{8,160}$/)
+})),asyncHandler(dwigitalFinance.createDeposit));
+ownerApi.get('/dwigital-finance/deposits/:id/status',asyncHandler(dwigitalFinance.refreshDeposit));
+ownerApi.post('/dwigital-finance/deposits/:id/reconcile',sensitiveRateLimit(),validate(z.object({
+  providerRefId:z.string().trim().min(1).max(128).optional(),
+  confirmedNotCreated:z.boolean().optional(),
+  reason:z.string().trim().min(5).max(500)
+})),asyncHandler(dwigitalFinance.reconcileUnknown));
 ownerApi.get('/sprintpedia/financial',asyncHandler(api.ownerController.sprintpediaFinancial));
+ownerApi.get('/sprintpedia/balance',asyncHandler(api.ownerController.sprintpediaLiveBalance));
+ownerApi.get('/sprintpedia/deposit-methods',asyncHandler(api.ownerController.sprintpediaDepositMethods));
+ownerApi.post('/sprintpedia/deposits/:id/cancel',sensitiveRateLimit(),validate(z.object({})),asyncHandler(api.ownerController.sprintpediaDepositCancel));
+ownerApi.post('/sprintpedia/deposit',sensitiveRateLimit(),validate(z.object({
+  method:z.string().trim().regex(/^\d{1,32}$/),
+  amount:z.coerce.number().int().positive().max(1000000000000),
+  phoneNumber:z.string().trim().max(40).optional()
+})),asyncHandler(api.ownerController.sprintpediaDeposit));
 ownerApi.post('/sprintpedia/topups/prepare',sensitiveRateLimit(),validate(z.object({
   expectedAmount:z.coerce.number().int().positive().max(1000000000000),
   idempotencyKey:z.string().regex(/^[a-zA-Z0-9_-]{8,160}$/)
@@ -856,11 +876,10 @@ function createDwigitalWebhookRouter(){
 
       const service=require('../services/dwigital/purchase.service')
         .createDwigitalPurchaseService();
-
-      const result=await service.processSupplierUpdate(
-        event,
-        {eventKey}
-      );
+      const eventName=String(event?.event||'').trim().toLowerCase();
+      const result=eventName==='deposit.updated'
+        ? await service.processDepositWebhook(event,{eventKey})
+        : await service.processSupplierUpdate(event,{eventKey});
 
       return ok(res,result);
     })

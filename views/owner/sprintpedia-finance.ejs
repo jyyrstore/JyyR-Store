@@ -1,15 +1,67 @@
 <% const financial=sprintpediaFinancial||{profitLedger:[]}; %>
+<% const depositHistory=sprintpediaDeposits||[]; %>
 <% const readiness=sprintpediaCheckoutReadiness||{}; %>
 <% const profileBalance=financial.capitalState?.latest_unconfirmed_balance??financial.capitalState?.last_reconciled_balance; %>
 <% const profileSyncedAt=financial.capitalState?.last_profile_sync_at||financial.capitalState?.last_reconciled_at; %>
+<% const formatProviderBalance=value=>`Rp${Number(value).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})}`; %>
 <section class="owner-sprintpedia-finance" data-sprintpedia-finance>
   <section class="panel owner-finance-panel owner-finance-capital" data-sprintpedia-capital-state>
     <div class="owner-finance-panel-heading">
       <div><span class="eyebrow">Saldo Provider</span><h2>Rekonsiliasi Sprintpedia</h2></div>
+      <button class="sprintpedia-balance-refresh" type="button" aria-label="Perbarui saldo provider sekarang" title="Tekan untuk memperbarui saldo" data-sprintpedia-balance-refresh><%- icon('update-alt','icon') %><span data-sprintpedia-balance-countdown aria-label="Pemeriksaan saldo berikutnya dalam lima menit">5.00</span></button>
     </div>
     <div class="owner-finance-capital-grid">
-      <div class="owner-finance-balance-card"><span>Saldo provider terbaru</span><strong><%= profileBalance===null||profileBalance===undefined?'—':formatIDR(profileBalance) %></strong><small>Profil terakhir diperiksa · <%= profileSyncedAt?formatDate(profileSyncedAt):'—' %></small></div>
+      <div class="owner-finance-balance-card"><span>Saldo provider terbaru</span><strong data-sprintpedia-live-balance><%= profileBalance===null||profileBalance===undefined?'—':formatProviderBalance(profileBalance) %></strong><small>Profil terakhir diperiksa · <time data-sprintpedia-balance-checked><%= profileSyncedAt?formatDate(profileSyncedAt):'—' %></time></small></div>
       <p class="owner-finance-help">Profil SprintPedia diperiksa otomatis setiap 5 menit. Saldo terbaru tetap ditampilkan; status terverifikasi hanya jika tidak ada perubahan transaksi yang belum dapat dipastikan.</p>
+    </div>
+  </section>
+
+  <section class="panel owner-finance-panel" data-sprintpedia-deposit>
+    <div class="owner-finance-panel-heading"><div><span class="eyebrow">Isi Saldo Provider</span><h2>Deposit Sprintpedia</h2></div></div>
+    <form class="dwigital-deposit-form" data-sprintpedia-deposit-form>
+      <label>ID metode deposit
+        <div class="jyyr-select sprintpedia-order-select sprintpedia-deposit-select" data-jyyr-select data-jyyr-select-inline>
+          <input type="hidden" name="method" value="" required data-jyyr-select-value data-sprintpedia-deposit-method>
+          <button class="jyyr-select-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Pilih metode deposit" data-jyyr-select-trigger disabled>
+            <span data-jyyr-select-label>Memuat metode deposit…</span><span class="jyyr-select-chevron" aria-hidden="true"></span>
+          </button>
+          <div class="jyyr-select-menu" role="listbox" aria-label="Metode deposit Sprintpedia" data-jyyr-select-menu>
+            <button class="jyyr-select-option" type="button" role="option" data-jyyr-select-option data-value="" data-label="Memuat metode deposit…" disabled>Memuat metode deposit…</button>
+          </div>
+        </div>
+      </label>
+      <label>Nominal deposit (Rp)
+        <input type="number" name="amount" min="10000" max="1000000000000" step="1" required inputmode="numeric" placeholder="Contoh: 50000">
+      </label>
+      <label data-sprintpedia-phone-field hidden>Nomor pengirim E-Wallet
+        <input type="tel" name="phoneNumber" maxlength="40" autocomplete="tel" inputmode="tel" placeholder="Masukkan nomor akun E-Wallet">
+      </label>
+      <p class="owner-finance-help" data-sprintpedia-deposit-limits>Pilih metode untuk melihat batas deposit. Jika request timeout, periksa riwayat deposit provider sebelum mencoba lagi.</p>
+      <button class="button button-primary" type="submit" data-sprintpedia-deposit-submit disabled>Buat instruksi deposit</button>
+    </form>
+    <p role="status" aria-live="polite" data-sprintpedia-deposit-message></p>
+    <div class="dwigital-current-deposit" data-sprintpedia-deposit-result hidden></div>
+  </section>
+
+  <section class="panel owner-finance-panel" aria-labelledby="sprintpedia-deposit-history-title" data-sprintpedia-deposit-history>
+    <div class="owner-finance-panel-heading"><div><span class="eyebrow">Ledger Lokal</span><h2 id="sprintpedia-deposit-history-title">Riwayat Deposit</h2></div><span class="owner-finance-count sprintpedia-deposit-history-count-badge" data-sprintpedia-deposit-history-count><%= depositHistory.length %> transaksi</span></div>
+    <div class="owner-finance-empty" data-sprintpedia-deposit-history-empty <%= depositHistory.length?'hidden':'' %>>Belum ada deposit yang dibuat dari halaman ini.</div>
+    <div class="sprintpedia-deposit-history-list" data-sprintpedia-deposit-history-list>
+      <% depositHistory.forEach(deposit=>{ %>
+        <article class="dwigital-deposit-card sprintpedia-deposit-history-card" data-sprintpedia-history-entry="<%= deposit.id %>" data-sprintpedia-expires-at="<%= deposit.expires_at %>">
+          <div class="dwigital-deposit-heading"><div class="sprintpedia-deposit-history-title"><strong>ID Provider #<%= deposit.provider_deposit_id %></strong><small><%= deposit.payment_method %></small></div><span data-sprintpedia-history-status class="dwigital-status dwigital-status-<%= String(deposit.transaction_status||'pending').toLowerCase() %>"><%= deposit.transaction_status %></span></div>
+          <small class="sprintpedia-deposit-expiry">Batas Pembayaran: <%= new Date(deposit.expires_at).toLocaleString('id-ID',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'}) %> WIB</small>
+          <dl>
+            <div class="sprintpedia-deposit-history-metric"><dt>Jumlah</dt><dd><%= formatIDR(deposit.amount) %></dd></div>
+            <div class="sprintpedia-deposit-history-metric"><dt>Saldo Didapat</dt><dd><%= formatProviderBalance(deposit.credited_balance) %></dd></div>
+            <div class="sprintpedia-deposit-history-metric"><dt>Tanggal/Waktu</dt><dd><%= new Date(deposit.created_at).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'}) %></dd></div>
+          </dl>
+          <div class="sprintpedia-deposit-history-actions">
+            <% if(deposit.transaction_status==='PENDING'){ %><button class="button button-secondary button-small sprintpedia-cancel-button" type="button" data-sprintpedia-deposit-cancel="<%= deposit.id %>">Batalkan</button><% } %>
+            <% if(!['CANCELED','EXPIRED'].includes(deposit.transaction_status)){ if(deposit.invoice_url){ %><a class="button button-secondary button-small sprintpedia-invoice-button" href="<%= deposit.invoice_url %>" target="_blank" rel="noopener noreferrer" data-sprintpedia-invoice>Buka Invoice</a><% } else { %><button class="button button-secondary button-small" type="button" disabled data-sprintpedia-invoice title="Invoice tidak disertakan API Sprintpedia">Invoice tidak tersedia</button><% } } %>
+          </div>
+        </article>
+      <% }) %>
     </div>
   </section>
 
@@ -17,13 +69,14 @@
     <div class="owner-finance-panel-heading"><div><span class="eyebrow">Pemeriksaan Sistem</span><h2>Kesiapan checkout</h2></div></div>
     <p class="owner-finance-help">Ringkasan ini memeriksa konfigurasi dan gate aplikasi. Tinjau bukti provider, saldo, reservation lintas worker, debit, dan rekonsiliasi sebelum membuka gate.</p>
     <div class="owner-finance-readiness-grid">
-      <div class="owner-finance-check"><span>Gateway BuatQris</span><strong class="<%= readiness.gateway?.ready?'is-ready':'' %>"><%= readiness.gateway?.ready?'Siap':'Belum siap' %></strong><small>Mode <%= readiness.gateway?.paymentMode||'LIVE' %></small></div>
+      <div class="owner-finance-check"><span>Gateway BuatQris</span><strong class="<%= readiness.gateway?.ready?'is-ready':'' %>"><%= readiness.gateway?.ready?'Siap':'Belum siap' %></strong><small>Konfigurasi pembayaran dan webhook · mode <%= readiness.gateway?.paymentMode||'LIVE' %></small></div>
+      <div class="owner-finance-check"><span>Deposit</span><strong class="<%= readiness.deposit?.ready?'is-ready':'' %>"><%= readiness.deposit?.ready?'Terverifikasi':'Belum siap' %></strong><small>Kredensial dan format API</small></div>
       <div class="owner-finance-check"><span>Order acceptance</span><strong class="<%= readiness.orderAcceptance?.ready?'is-ready':'' %>"><%= readiness.orderAcceptance?.ready?'Siap':'Terkunci' %></strong><small>Orderability <%= readiness.orderAcceptance?.orderability?'ON':'OFF' %> · request <%= readiness.orderAcceptance?.requestVerification?'terverifikasi':'belum terverifikasi' %> · charge <%= readiness.orderAcceptance?.chargeVerification?'terverifikasi':'belum terverifikasi' %></small></div>
-      <div class="owner-finance-check"><span>Saldo supplier</span><strong class="<%= readiness.supplierBalance?.ready?'is-ready':'' %>"><%= readiness.supplierBalance?.ready?'Terverifikasi':'Belum terverifikasi' %></strong></div>
-      <div class="owner-finance-check"><span>Reservation internal</span><strong class="<%= readiness.reservation?.ready?'is-ready':'' %>"><%= readiness.reservation?.ready?'Terverifikasi':'Belum terverifikasi' %></strong></div>
-      <div class="owner-finance-check"><span>Supplier submission</span><strong class="<%= readiness.supplierSubmission?.ready?'is-ready':'' %>"><%= readiness.supplierSubmission?.ready?'ON':'OFF' %></strong></div>
-      <div class="owner-finance-check"><span>Gate QRIS Sprintpedia</span><strong class="<%= readiness.sprintpediaBuatQrisGate?.ready?'is-ready':'' %>"><%= readiness.sprintpediaBuatQrisGate?.ready?'ON':'OFF' %></strong></div>
-      <div class="owner-finance-check"><span>Checkout</span><strong class="<%= readiness.buatQrisCheckout?.ready?'is-ready':'' %>"><%= readiness.buatQrisCheckout?.ready?'Siap':'Terkunci' %></strong></div>
+      <div class="owner-finance-check"><span>Saldo supplier</span><strong class="<%= readiness.supplierBalance?.ready?'is-ready':'' %>"><%= readiness.supplierBalance?.ready?'Terverifikasi':'Belum terverifikasi' %></strong><small>Saldo Sprintpedia terverifikasi</small></div>
+      <div class="owner-finance-check"><span>Reservation internal</span><strong class="<%= readiness.reservation?.ready?'is-ready':'' %>"><%= readiness.reservation?.ready?'Terverifikasi':'Belum terverifikasi' %></strong><small>Reservasi saldo lintas worker</small></div>
+      <div class="owner-finance-check"><span>Supplier submission</span><strong class="<%= readiness.supplierSubmission?.ready?'is-ready':'' %>"><%= readiness.supplierSubmission?.ready?'ON':'OFF' %></strong><small>Pengiriman order ke supplier</small></div>
+      <div class="owner-finance-check"><span>Gate QRIS Sprintpedia</span><strong class="<%= readiness.sprintpediaBuatQrisGate?.ready?'is-ready':'' %>"><%= readiness.sprintpediaBuatQrisGate?.ready?'ON':'OFF' %></strong><small>Gate pembayaran Sprintpedia</small></div>
+      <div class="owner-finance-check"><span>Checkout</span><strong class="<%= readiness.buatQrisCheckout?.ready?'is-ready':'' %>"><%= readiness.buatQrisCheckout?.ready?'Siap':'Terkunci' %></strong><small>Gateway, saldo, dan pemrosesan order</small></div>
     </div>
     <div class="owner-finance-notice"><strong>Bukti sebelum aktivasi</strong><span>Payload request dan semantik charge Sprintpedia, saldo aktual, reservation antar-worker dan lease, webhook, antrean paid/pending-balance, rekonsiliasi submission ambigu, serta refund penuh 30 menit.</span></div>
   </section>
