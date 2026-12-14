@@ -1,6 +1,7 @@
 <script nonce="<%= cspNonce %>">window.__OWNER_CATEGORIES=<%- JSON.stringify(typeof categories !== "undefined" ? categories : (ownerSection==='categories' ? (items||[]) : [])) %>;window.__OWNER_PRODUCT_EDITOR=<%- JSON.stringify(typeof ownerProduct !== "undefined" && ownerProduct ? {id:ownerProduct.id,name:ownerProduct.name,status:ownerProduct.status,hasThumbnail:!!ownerProduct.thumbnail_path,thumbnailUrl:ownerProduct.thumbnail_path?assetUrl(publicAssetBucket,ownerProduct.thumbnail_path):null} : null).replace(/</g,'\\u003c') %>;</script>
 <section class="page-shell owner-page">
   <div class="owner-content">
+      <% if(ownerSection!=='sprintpedia-finance'){ %>
       <div class="page-header<%= ['create_produk','edit_produk','content_produk'].includes(ownerSection)?' owner-product-workflow-page-header':'' %><%= ownerSection==='create_produk'?' owner-product-create-page-header':'' %>">
         <div>
           <% if(ownerSection==='create_produk'){ %>
@@ -15,13 +16,14 @@
           <% } else { %>
             <div class="eyebrow">Owner</div>
           <% } %>
-          <h1><%= ownerSection==='provider-products'?'Produk Provider':(({create_produk:'Buat Produk',edit_produk:'Edit Produk',content_produk:'Content Produk'})[ownerSection] || (ownerSection==='dashboard'?'Ringkasan':ownerSection.replace(/(^|-)/g,m=>m.toUpperCase()).replace(/-/g,' '))) %></h1>
-          <p><%= ownerSection==='provider-products'?'Atur nama tampilan, harga jual, urutan, kategori, cover, dan icon varian katalog provider. Harga modal hanya terlihat di halaman Owner.':ownerSection==='font'?'Daftar font lokal beserta font fallback yang digunakan dalam project JYYR-STORE.':ownerSection==='icon'?'Daftar seluruh icon global yang tersedia di source.':ownerSection==='create_produk'?'Lengkapi informasi utama produk, cover, dan harga. Content serta publikasi dapat diatur setelah produk tersimpan.':'Semua aksi sensitif tetap diverifikasi server-side dan dicatat ke activity log.' %></p>
+          <h1><%= ownerSection==='provider-products'?'Produk Provider':ownerSection==='dwigital-finance'?'Keuangan Dwigital':(({create_produk:'Buat Produk',edit_produk:'Edit Produk',content_produk:'Content Produk'})[ownerSection] || (ownerSection==='dashboard'?'Ringkasan':ownerSection.replace(/(^|-)/g,m=>m.toUpperCase()).replace(/-/g,' '))) %></h1>
+          <p><%= ownerSection==='dwigital-finance'?'Pantau saldo akun provider dan kelola deposit QRIS Dwigital.':ownerSection==='provider-products'?'Atur nama tampilan, harga jual, urutan, kategori, cover, dan icon varian katalog provider. Harga modal hanya terlihat di halaman Owner.':ownerSection==='font'?'Daftar font lokal beserta font fallback yang digunakan dalam project JYYR-STORE.':ownerSection==='icon'?'Daftar seluruh icon global yang tersedia di source.':ownerSection==='create_produk'?'Lengkapi informasi utama produk, cover, dan harga. Content serta publikasi dapat diatur setelah produk tersimpan.':'Semua aksi sensitif tetap diverifikasi server-side dan dicatat ke activity log.' %></p>
         </div>
         <% if(['products','categories','services','faq','information','notifications'].includes(ownerSection)){ %>
           <button class="button button-primary" data-owner-create="<%= ownerSection %>"><%- icon('circle-plus') %> Tambah</button>
         <% } %>
       </div>
+      <% } %>
 
       <% if(['create_produk','edit_produk','content_produk'].includes(ownerSection)){ %>
         <div class="owner-product-editor-page" data-owner-product-page="<%= ownerSection %>">
@@ -1595,6 +1597,8 @@
         <div class="panel owner-system-summary"><div class="owner-system-summary-grid"><div class="owner-system-item"><span>Runtime</span><strong><%= system?.node||'—' %></strong></div><div class="owner-system-item"><span>Lingkungan</span><strong><%= system?.environment||'—' %></strong></div><div class="owner-system-item"><span>Uptime</span><strong><%= system?.uptime?Math.round(system.uptime)+'s':'—' %></strong></div><div class="owner-system-item"><span>Konfigurasi</span><strong><%= system?.configured?'dibaca oleh server':'Konfigurasi belum lengkap.' %></strong></div></div></div>
       <% } else if(ownerSection==='sprintpedia-finance'){ %>
         <%- include('sprintpedia-finance') %>
+      <% } else if(ownerSection==='dwigital-finance'){ %>
+        <%- include('dwigital-finance') %>
       <% } else if(ownerSection==='settings'){ %>
         <div class="panel"><div class="section-header"><div><h2>Settings</h2><p class="muted">Secret payment/email/session tidak disimpan melalui halaman ini.</p></div></div><div class="settings-grid"><% const groups={'General':[],'Brand':[],'Store':[],'Payment':[],'Authentication':[],'Storage':[],'Email':[],'Notifications':[],'Maintenance':[],'Social Media':[],'System':[]}; (items||[]).forEach(s=>{const key=groups[s.category]?s.category:'System';groups[key].push(s)}); Object.entries(groups).forEach(([group,rows])=>{if(!rows.length)return;%><section class="settings-group"><h3><%= group %></h3><% rows.forEach(s=>{ %><div class="setting-row"><div><strong><%= s.key %></strong><small class="muted"><%= JSON.stringify(s.value_json) %></small></div><span class="status-badge"><%= s.is_public?'PUBLIC':'SERVER' %></span></div><% }) %></section><% }) %></div></div>
       <% } else if(ownerSection==='activity'||ownerSection==='login-history'||ownerSection==='reports'){ %>

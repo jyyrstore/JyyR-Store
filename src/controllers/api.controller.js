@@ -745,6 +745,48 @@ const ownerController={
  topOrders:async(req,res)=>ok(res,(await analytics.period(req.query.period||'30d',req.query.from,req.query.to)).top),
 
  sprintpediaFinancial:async(req,res)=>ok(res,await require('../repositories/sprintpedia-financial.repository').listOwnerFinancialData()),
+ sprintpediaLiveBalance:async(req,res)=>{
+   const profile=await createSprintpediaFinancialProvider().getProfile();
+   return ok(res,{balance:profile.balance,refreshedAt:new Date().toISOString()});
+ },
+ sprintpediaDepositMethods:async(req,res)=>ok(res,await createSprintpediaFinancialProvider().listDepositMethods()),
+ sprintpediaDepositCancel:async(req,res)=>{
+   const result=await require('../repositories/sprintpedia-deposits.repository')
+     .cancelLocalProviderDeposit(req.params.id);
+   await recordOwnerAudit(req,{action:result.transaction_status==='EXPIRED'
+     ?'SPRINTPEDIA_DEPOSIT_EXPIRED_LOCALLY':'SPRINTPEDIA_DEPOSIT_CANCELED_LOCALLY',
+     entityType:'sprintpedia_deposit',entityId:null,
+     metadata:{providerDepositId:result.provider_deposit_id,localDepositId:result.id,status:result.transaction_status}});
+   return ok(res,{id:result.id,status:result.transaction_status});
+ },
+ sprintpediaDeposit:async(req,res)=>{
+   const depositResult=await createSprintpediaFinancialProvider().createDeposit({
+     method:req.body.method,amount:req.body.amount,phoneNumber:req.body.phoneNumber
+   });
+   let historySaved=true;
+   let historyEntry=null;
+   try{
+     historyEntry=await require('../repositories/sprintpedia-deposits.repository').recordProviderDeposit({
+       ownerUserId:req.user.id,providerDepositId:depositResult.depositId,
+       paymentMethod:depositResult.paymentMethod,amount:depositResult.amount,
+       creditedBalance:depositResult.balance,transactionStatus:depositResult.status,
+       description:depositResult.description,invoiceUrl:depositResult.redirectUrl
+     });
+   }catch(error){
+     historySaved=false;
+     require('../config/logging').log('error','sprintpedia_deposit_history_save_failed',{
+       providerDepositId:depositResult.depositId,code:String(error?.code||'DATABASE_ERROR').slice(0,80)
+     });
+   }
+   await recordOwnerAudit(req,{action:'SPRINTPEDIA_DEPOSIT_CREATED',entityType:'sprintpedia_deposit',entityId:null,
+     metadata:{providerDepositId:depositResult.depositId,amount:depositResult.amount,method:req.body.method}});
+   return ok(res,{...depositResult,historySaved,historyEntry:historyEntry?{
+     provider_deposit_id:historyEntry.provider_deposit_id,payment_method:historyEntry.payment_method,
+     amount:historyEntry.amount,credited_balance:historyEntry.credited_balance,
+     transaction_status:historyEntry.transaction_status,invoice_url:historyEntry.invoice_url,
+     created_at:historyEntry.created_at
+   }:null},201);
+ },
  sprintpediaTopUpPrepare:async(req,res)=>{
    const repo=require('../repositories/sprintpedia-financial.repository');
    const result=await require('../services/sprintpedia/financial-reconciliation.service')

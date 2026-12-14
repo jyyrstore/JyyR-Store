@@ -1903,8 +1903,14 @@ function ownerPage(section){
       else if(section==='services'){ data.items=await services.list(false); }
       else if(section==='sprintpedia-finance'){
         data.sprintpediaFinancial=await require('../repositories/sprintpedia-financial.repository').listOwnerFinancialSummary();
+        data.sprintpediaDeposits=await require('../repositories/sprintpedia-deposits.repository').listRecentProviderDeposits();
         const {getSprintpediaCheckoutReadiness}=require('../services/sprintpedia/order.service');
         data.sprintpediaCheckoutReadiness=getSprintpediaCheckoutReadiness(loadEnv());
+      }
+      else if(section==='dwigital-finance'){
+        data.dwigitalFinance=await require('../services/dwigital/dwigital-finance.service')
+          .createDwigitalFinanceService().getDashboard();
+        data.title='Keuangan Dwigital | JYYR-STORE';
       }
       else if(section==='settings'){ data.items=await settings.ownerSettings(); data.maintenance=await settings.maintenance(); }
       else if(section==='maintenance'){ data.maintenance=await settings.maintenance(); }

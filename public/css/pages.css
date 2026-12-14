@@ -7247,6 +7247,81 @@ body[data-view="pages/top-order"] .top-order-customers-empty .empty-state{
   gap:16px;
   min-width:0;
 }
+.owner-dwigital-finance{
+  display:grid;
+  gap:16px;
+  min-width:0;
+}
+.owner-dwigital-finance .owner-finance-panel{
+  min-width:0;
+  padding:clamp(16px,2vw,22px);
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  background:var(--surface);
+  box-shadow:none;
+}
+.owner-dwigital-finance .owner-finance-panel h2{margin:2px 0 0;font-size:16px;line-height:1.35;letter-spacing:-.02em}
+.owner-dwigital-finance .owner-finance-capital-grid{grid-template-columns:minmax(220px,.72fr) repeat(2,minmax(0,1fr))}
+.dwigital-deposit-form{display:grid;gap:10px;max-width:560px}
+.dwigital-deposit-form label,.dwigital-unknown-notice label{display:grid;gap:6px;color:var(--muted-strong);font-size:12px;font-weight:700}
+.dwigital-deposit-form [data-sprintpedia-phone-field][hidden]{display:none!important}
+.dwigital-deposit-form input,.dwigital-unknown-notice input,.dwigital-deposit-card textarea{
+  width:100%;min-width:0;padding:11px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-md);
+  background:var(--surface);color:var(--text);font:inherit;font-size:13px
+}
+.dwigital-deposit-form input:focus,.dwigital-unknown-notice input:focus,.dwigital-deposit-card textarea:focus{outline:2px solid var(--primary);outline-offset:2px}
+.dwigital-deposit-form button:disabled,.dwigital-unknown-notice button:disabled{opacity:.58;cursor:not-allowed}
+.sprintpedia-deposit-method-group{padding:4px 0 7px}
+.sprintpedia-deposit-method-group+.sprintpedia-deposit-method-group{margin-top:5px;padding-top:9px;border-top:1px solid var(--border)}
+.sprintpedia-deposit-method-group>strong{display:block;padding:5px 10px;color:var(--muted-strong);font-size:11px;letter-spacing:.07em;text-transform:uppercase}
+.sprintpedia-order-select .sprintpedia-deposit-method-option{max-height:none!important;min-height:40px!important;display:flex;align-items:center;gap:12px}
+.sprintpedia-deposit-method-name{min-width:0;flex:1;overflow-wrap:anywhere}
+.sprintpedia-deposit-method-name b{color:var(--success);font-size:10px;white-space:nowrap}
+.sprintpedia-deposit-method-option small{flex:none;color:var(--muted-strong);font-size:11px;font-weight:600}
+.sprintpedia-deposit-history-list{display:grid;grid-template-columns:1fr;gap:10px}
+.sprintpedia-deposit-history-card .dwigital-deposit-heading{flex-direction:row;align-items:center;justify-content:space-between}
+.sprintpedia-deposit-history-card .dwigital-status{flex:none}
+.sprintpedia-deposit-history-card dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+.sprintpedia-deposit-history-title{display:grid;gap:3px;min-width:0}
+.sprintpedia-deposit-history-title>strong{font-size:13px;overflow-wrap:anywhere}
+.sprintpedia-deposit-history-title>small{color:var(--muted-strong);font-size:11px;font-weight:600}
+.sprintpedia-deposit-expiry{margin:0;color:var(--muted);font-size:10px;line-height:1.4}
+.sprintpedia-deposit-history-card .sprintpedia-deposit-history-metric{min-width:0;gap:2px;padding:6px;border:1px solid var(--border);border-radius:var(--radius-md);background:rgba(var(--surface-rgb),.55)}
+.sprintpedia-deposit-history-metric dd{overflow-wrap:anywhere}
+.sprintpedia-deposit-history-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sprintpedia-deposit-history-actions .button{height:30px;min-height:30px;padding:0 9px;font-size:11px}
+.sprintpedia-deposit-history-card .dwigital-status-pending{color:var(--warning-text);border-color:rgba(var(--warning-rgb),.38);background:rgba(var(--warning-rgb),.12)}
+.sprintpedia-deposit-history-card .dwigital-status-expired{color:var(--error-text);border-color:rgba(var(--error-rgb),.34);background:rgba(var(--error-rgb),.11)}
+.sprintpedia-deposit-history-card .dwigital-status-canceled{color:var(--muted-strong);border-color:var(--border);background:rgba(var(--overlay-rgb),.05)}
+.sprintpedia-deposit-history-actions .sprintpedia-cancel-button{color:var(--error-text);border-color:rgba(var(--error-rgb),.3);background:rgba(var(--error-rgb),.1)}
+.sprintpedia-deposit-history-actions .sprintpedia-cancel-button:hover{background:rgba(var(--error-rgb),.16)}
+.sprintpedia-deposit-history-actions .sprintpedia-invoice-button{color:var(--primary-2);border-color:rgba(var(--primary-rgb),.28);background:rgba(var(--primary-rgb),.1)}
+.sprintpedia-deposit-history-actions .sprintpedia-invoice-button:hover{background:rgba(var(--primary-rgb),.16)}
+.dwigital-unknown-notice{display:grid;gap:10px;margin-bottom:14px;padding:14px;border:1px solid rgba(var(--warning-rgb),.36);border-radius:var(--radius-md);background:rgba(var(--warning-rgb),.06)}
+.dwigital-unknown-notice>strong{color:var(--text);font-size:13px}
+.dwigital-unknown-notice p,.dwigital-unknown-notice small{margin:0;color:var(--muted-strong);font-size:11px;line-height:1.55}
+.dwigital-unknown-notice form{display:grid;gap:10px}
+.dwigital-finance-actions{display:flex;flex-wrap:wrap;gap:8px}
+.dwigital-finance-message{min-height:0;margin:10px 0 0;color:var(--muted-strong);font-size:12px;line-height:1.5}
+.dwigital-finance-message:empty{display:none}
+.dwigital-finance-message.is-error{color:var(--error-text)}
+.dwigital-current-deposit:not([hidden]){margin-top:12px}
+.dwigital-deposit-list{display:grid;gap:10px;margin-top:12px}
+.dwigital-deposit-card{display:grid;gap:10px;min-width:0;padding:14px;border:1px solid var(--border);border-radius:var(--radius-md);background:rgba(var(--surface-rgb),.72)}
+.dwigital-deposit-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.dwigital-deposit-heading>strong{overflow-wrap:anywhere;font-size:13px}
+.dwigital-status{display:inline-flex;align-items:center;padding:4px 9px;border:1px solid var(--border-strong);border-radius:999px;color:var(--muted-strong);font-size:10px;font-weight:800;text-transform:uppercase}
+.dwigital-status-paid{color:var(--success-text);border-color:rgba(var(--success-rgb),.3);background:rgba(var(--success-rgb),.07)}
+.dwigital-status-unknown,.dwigital-status-creating{color:var(--error-text);border-color:rgba(var(--warning-rgb),.3);background:rgba(var(--warning-rgb),.07)}
+.dwigital-deposit-card dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.dwigital-deposit-card dl>div{display:grid;gap:4px;min-width:0}
+.dwigital-deposit-card dt,.dwigital-deposit-card>small,.dwigital-deposit-expiry{color:var(--muted);font-size:10px;line-height:1.45}
+.dwigital-deposit-card dd{margin:0;font-size:12px;font-weight:750;overflow-wrap:anywhere}
+.dwigital-deposit-expiry{margin:0}
+.dwigital-deposit-card details{display:grid;gap:8px}
+.dwigital-deposit-card summary{cursor:pointer;color:var(--muted-strong);font-size:11px;font-weight:700}
+.dwigital-deposit-card textarea{resize:vertical;font-family:ui-monospace,SFMono-Regular,monospace;font-size:11px;overflow-wrap:anywhere}
+.dwigital-deposit-card button,.dwigital-deposit-card a{justify-self:start}
 .owner-sprintpedia-finance .owner-finance-panel{
   min-width:0;
   padding:clamp(16px,2vw,22px);
@@ -7292,6 +7367,7 @@ body[data-view="pages/top-order"] .top-order-customers-empty .empty-state{
   font-weight:750;
   line-height:1.25;
 }
+.sprintpedia-deposit-history-count-badge{color:var(--primary-2);border-color:rgba(var(--primary-rgb),.3);background:rgba(var(--primary-rgb),.1)}
 .owner-finance-status>span{
   width:7px;height:7px;border-radius:50%;background:var(--warning);
 }
@@ -7320,11 +7396,18 @@ body[data-view="pages/top-order"] .top-order-customers-empty .empty-state{
 .owner-finance-balance-card>span,.owner-finance-check>span{color:var(--muted);font-size:11px;font-weight:750}
 .owner-finance-balance-card>strong{font-size:clamp(22px,3vw,30px);line-height:1.1;letter-spacing:-.04em;overflow-wrap:anywhere}
 .owner-finance-balance-card>small{color:var(--muted);font-size:11px;line-height:1.4}
+.sprintpedia-balance-refresh{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:32px;padding:4px 10px;border:1px solid rgba(var(--primary-rgb),.3);border-radius:999px;background:rgba(var(--primary-rgb),.1);color:var(--primary-2);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;font-weight:750;cursor:pointer;transition:background .16s ease,border-color .16s ease,opacity .16s ease}
+.sprintpedia-balance-refresh:hover{border-color:rgba(var(--primary-rgb),.48);background:rgba(var(--primary-rgb),.16)}
+.sprintpedia-balance-refresh:focus-visible{outline:2px solid var(--primary-2);outline-offset:2px}
+.sprintpedia-balance-refresh:disabled{opacity:.6;cursor:wait}
+.sprintpedia-balance-refresh .icon{width:16px;height:16px;animation:sprintpedia-balance-rotate 1.5s linear infinite}
+@keyframes sprintpedia-balance-rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.sprintpedia-balance-refresh .icon{animation:none}}
 .owner-finance-help{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
 .owner-finance-capital-grid>.owner-finance-help{align-self:center;padding:4px 8px}
 .owner-finance-readiness-grid{
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(4,minmax(0,1fr));
   gap:9px;
   margin-top:14px;
 }
@@ -7427,17 +7510,31 @@ body[data-view="pages/top-order"] .top-order-customers-empty .empty-state{
 .owner-finance-profit-row>span>strong{display:block;margin-top:3px;color:var(--text)}
 
 @media(max-width:760px){
+  .owner-dwigital-finance .owner-finance-capital-grid{grid-template-columns:1fr}
   .owner-finance-capital-grid{grid-template-columns:1fr}
-  .owner-finance-readiness-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .owner-finance-readiness-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .owner-finance-profit-row{grid-template-columns:minmax(0,1fr) auto}
   .owner-finance-profit-row>span:not(.owner-finance-order-status){grid-column:span 1}
 }
 @media(max-width:520px){
+  .owner-dwigital-finance{gap:12px}
+  .owner-dwigital-finance .owner-finance-panel{padding:14px;border-radius:var(--radius-lg)}
+  .dwigital-deposit-card dl{grid-template-columns:1fr}
+  .sprintpedia-deposit-history-card{padding:10px;gap:8px}
+  .sprintpedia-deposit-history-card .dwigital-deposit-heading{align-items:center;flex-direction:row;gap:6px}
+  .sprintpedia-deposit-history-card dl{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dwigital-finance-actions{display:grid}
+  .dwigital-finance-actions .button{width:100%}
   .owner-sprintpedia-finance{gap:12px}
   .owner-sprintpedia-finance .owner-finance-panel{padding:14px;border-radius:var(--radius-lg)}
   .owner-finance-panel-heading{align-items:flex-start}
   .owner-finance-panel-heading h2{font-size:15px}
-  .owner-finance-forms-grid,.owner-finance-readiness-grid,.owner-finance-record-details{grid-template-columns:1fr}
+  .owner-finance-forms-grid,.owner-finance-record-details{grid-template-columns:1fr}
+  .owner-finance-readiness-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  .owner-sprintpedia-finance .owner-finance-check{padding:7px;gap:4px}
+  .owner-sprintpedia-finance .owner-finance-check>span{font-size:9px;overflow-wrap:anywhere}
+  .owner-sprintpedia-finance .owner-finance-check>strong{font-size:10px;overflow-wrap:anywhere}
+  .owner-sprintpedia-finance .owner-finance-check>small{font-size:8px;overflow-wrap:anywhere}
   .owner-finance-confirm-form,.owner-finance-inline-form{grid-template-columns:1fr}
   .owner-finance-confirm-form .switch-row,.owner-finance-inline-form .switch-row{grid-column:auto}
   .owner-finance-confirm-form .button,.owner-finance-inline-form .button,.owner-finance-form .button{width:100%;justify-self:stretch}

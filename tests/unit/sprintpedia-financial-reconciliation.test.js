@@ -173,12 +173,19 @@ test('automatic balance sync repository owns its distinct durable lease APIs',()
 test('automatic provider polling has durable timestamp and independent lease migration',()=>{
   const migration=fs.readFileSync('database/migrations/065_sprintpedia_automatic_balance_sync.sql','utf8');
   const repository=fs.readFileSync('src/repositories/sprintpedia-financial.repository.js','utf8');
-  assert.match(migration,/ADD COLUMN last_profile_sync_at timestamptz/);
-  assert.match(migration,/ADD COLUMN last_profile_sync_attempted_at timestamptz/);
-  assert.match(migration,/profile_sync_lease_token uuid/);
+  assert.match(migration,/ADD COLUMN IF NOT EXISTS last_profile_sync_at timestamptz/);
+  assert.match(migration,/ADD COLUMN IF NOT EXISTS last_profile_sync_attempted_at timestamptz/);
+  assert.match(migration,/ADD COLUMN IF NOT EXISTS profile_sync_lease_token uuid/);
   assert.match(repository,/async function acquireAutomaticSupplierBalanceSyncLease/);
   assert.match(repository,/async function releaseAutomaticSupplierBalanceSyncLease/);
   assert.match(repository,/SPRINTPEDIA_BALANCE_SYNC_LEASE_LOST/);
+});
+
+test('automatic balance sync migration is safe when its columns were previously created',()=>{
+  const migration=fs.readFileSync('database/migrations/065_sprintpedia_automatic_balance_sync.sql','utf8');
+  assert.match(migration,/ADD COLUMN IF NOT EXISTS last_profile_sync_at timestamptz/i);
+  assert.match(migration,/ADD COLUMN IF NOT EXISTS profile_sync_lease_token uuid/i);
+  assert.match(migration,/IF NOT EXISTS \(\s*SELECT 1 FROM pg_constraint/s);
 });
 
 test('a valid automatic provider profile establishes the current balance baseline without manual confirmation',()=>{

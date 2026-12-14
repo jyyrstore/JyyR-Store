@@ -183,9 +183,6 @@ function createDwigitalClient(options={}){
         ? body.code.trim().toLowerCase().slice(0,64)
         : '';
       const providerStatus=Number(response.status);
-      const providerMessage=typeof body.message==='string'
-        ? body.message.trim().slice(0,500)
-        : '';
       const permanentCodes=new Set([
         'invalid_key',
         'ip_not_allowed',
@@ -212,8 +209,7 @@ function createDwigitalClient(options={}){
         rateLimited
           ? 'DWIGITAL_RATE_LIMITED'
           : 'DWIGITAL_API_ERROR',
-        providerMessage||
-          `Dwigital API mengembalikan HTTP ${response.status}.`,
+        `Dwigital API mengembalikan HTTP ${response.status}.`,
         rateLimited?429:502
       );
 
@@ -469,12 +465,90 @@ function createDwigitalClient(options={}){
     return body.data;
   }
 
+  async function getFinanceData(path,label){
+    const body=await request(path);
+
+    if(
+      !body.data||
+      typeof body.data!=='object'||
+      Array.isArray(body.data)
+    ){
+      throw createError(
+        'DWIGITAL_INVALID_RESPONSE',
+        `${label} Dwigital tidak valid.`,
+        502
+      );
+    }
+
+    return body.data;
+  }
+
+  async function getBalance(){
+    return getFinanceData('balance','Saldo');
+  }
+
+  async function createDeposit(payload){
+    if(
+      !payload||
+      typeof payload!=='object'||
+      Array.isArray(payload)||
+      !Number.isSafeInteger(payload.amount)||
+      payload.amount<10000||
+      payload.amount>2000000
+    ){
+      throw createError(
+        'INVALID_DWIGITAL_DEPOSIT',
+        'Nominal deposit Dwigital harus berupa bilangan bulat Rp10.000–Rp2.000.000.',
+        400
+      );
+    }
+
+    const body=await request('deposits',null,{
+      method:'POST',
+      body:{amount:payload.amount}
+    });
+
+    if(
+      !body.data||
+      typeof body.data!=='object'||
+      Array.isArray(body.data)
+    ){
+      throw createError(
+        'DWIGITAL_INVALID_RESPONSE',
+        'Respons pembuatan deposit Dwigital tidak valid.',
+        502
+      );
+    }
+
+    return body.data;
+  }
+
+  async function getDeposit(refId){
+    const id=String(refId??'').trim();
+
+    if(!/^[A-Za-z0-9._-]{1,128}$/.test(id)){
+      throw createError(
+        'INVALID_DWIGITAL_DEPOSIT_REFERENCE',
+        'Reference deposit Dwigital tidak valid.',
+        400
+      );
+    }
+
+    return getFinanceData(
+      `deposits/${encodeURIComponent(id)}`,
+      'Status deposit'
+    );
+  }
+
   return Object.freeze({
     listProducts,
     listAllProducts,
     getProduct,
     createOrder,
-    getOrder
+    getOrder,
+    getBalance,
+    createDeposit,
+    getDeposit
   });
 }
 

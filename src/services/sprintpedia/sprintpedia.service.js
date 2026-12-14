@@ -83,7 +83,7 @@ function createSprintpediaClient(options={}){
     throw providerError('SPRINTPEDIA_FETCH_UNAVAILABLE','Runtime tidak menyediakan HTTP fetch.',503);
   }
 
-  async function post(path,params={}){
+  async function post(path,params={},allowArray=false){
     const body={secret_key:secretKey,api_key:apiKey,...params};
     const headers={accept:'application/json','content-type':contentType};
     let requestBody;
@@ -122,6 +122,7 @@ function createSprintpediaClient(options={}){
       clearTimeout(timer);
     }
 
+    if(Array.isArray(result)&&allowArray&&response.ok)return result;
     if(!result||typeof result!=='object'||Array.isArray(result)){
       throw providerError('SPRINTPEDIA_INVALID_RESPONSE','Struktur respons Sprintpedia tidak valid.');
     }
@@ -163,6 +164,104 @@ function createSprintpediaClient(options={}){
         throw providerError('SPRINTPEDIA_INVALID_RESPONSE','Data profil Sprintpedia tidak valid.');
       }
       return {username:username.trim(),full_name:typeof data.full_name==='string'?data.full_name:null,balance:Number(balance)};
+    },
+    async listDepositMethods(){
+      const result=await post('deposit_method',{},true);
+      if(!Array.isArray(result))throw providerError('SPRINTPEDIA_INVALID_RESPONSE','Daftar metode deposit Sprintpedia tidak valid.');
+      const parseLimit=value=>{
+        if(typeof value==='number')return Number.isSafeInteger(value)&&value>0?value:null;
+        const normalized=String(value??'').trim().replace(/[,.](?=\d{3}(?:\D|$))/g,'');
+        if(!/^\d+$/.test(normalized))return null;
+        const parsed=Number(normalized);
+        return Number.isSafeInteger(parsed)&&parsed>0?parsed:null;
+      };
+      const methods=result.map(item=>{
+        const method=String(item?.method??item?.method_id??item?.id??'').trim();
+        const name=String(item?.name??item?.method_name??'').trim();
+        const min=parseLimit(item?.min??item?.minimum??item?.min_amount);
+        const max=parseLimit(item?.max??item?.maximum??item?.max_amount);
+        if(!/^\d{1,32}$/.test(method)||!name||name.length>160||min===null||max===null||max<min)return null;
+        return {method,name,min,max};
+      }).filter(Boolean);
+      if(!methods.length)throw providerError('SPRINTPEDIA_INVALID_RESPONSE','Daftar metode deposit Sprintpedia tidak memiliki metode yang valid.');
+      return methods;
+    },
+    async createDeposit({method,amount,phoneNumber}={}){
+      const normalizedMethod=String(method??'').trim();
+      const normalizedAmount=Number(amount);
+      if(!/^\d{1,32}$/.test(normalizedMethod)||!Number.isSafeInteger(normalizedAmount)||normalizedAmount<1){
+        throw providerError('SPRINTPEDIA_DEPOSIT_INPUT_INVALID','Metode atau nominal deposit Sprintpedia tidak valid.',400);
+      }
+      const methods=await this.listDepositMethods();
+      const selectedMethod=methods.find(item=>item.method===normalizedMethod);
+      if(!selectedMethod)throw providerError('SPRINTPEDIA_DEPOSIT_METHOD_INVALID','Metode deposit Sprintpedia tidak tersedia.',400);
+      if(normalizedAmount<selectedMethod.min||normalizedAmount>selectedMethod.max){
+        throw providerError('SPRINTPEDIA_DEPOSIT_AMOUNT_INVALID',`Nominal untuk ${selectedMethod.name} harus ${selectedMethod.min.toLocaleString('id-ID')}–${selectedMethod.max.toLocaleString('id-ID')}.`,400);
+      }
+      const needsPhone=/\bOVO\b|\bDANA\b|E-WALLET|EWALLET/i.test(selectedMethod.name);
+      const normalizedPhone=String(phoneNumber??'').trim();
+      if(needsPhone&&!/^\+?[0-9][0-9 -]{5,38}$/.test(normalizedPhone)){
+        throw providerError('SPRINTPEDIA_DEPOSIT_PHONE_REQUIRED','Nomor pengirim E-Wallet wajib diisi dengan format yang valid.',400);
+      }
+      const params={method:normalizedMethod,amount:normalizedAmount};
+      if(needsPhone){
+        params.phone_number=normalizedPhone;
+      }
+      // Unlike catalog/order API responses, deposit uses a top-level status and payload.
+      const result=await post('deposit',params);
+      const parseProviderAmount=value=>{
+        if(typeof value==='number')return Number.isFinite(value)?value:null;
+        let normalized=String(value??'').trim().replace(/^rp\s*/i,'').replace(/\s+/g,'');
+        if(!normalized)return null;
+        const dot=normalized.lastIndexOf('.');
+        const comma=normalized.lastIndexOf(',');
+        if(dot>=0&&comma>=0){
+          if(comma>dot)normalized=normalized.replace(/\./g,'').replace(',','.');
+          else normalized=normalized.replace(/,/g,'');
+        }else if(dot>=0||comma>=0){
+          const separator=dot>=0?'.':',';
+          const pieces=normalized.split(separator);
+          if(pieces.length>2)return null;
+          if(pieces[1].length===3)normalized=pieces.join('');
+          else normalized=pieces.join('.');
+        }
+        if(!/^-?\d+(?:\.\d+)?$/.test(normalized))return null;
+        const parsed=Number(normalized);
+        return Number.isFinite(parsed)?parsed:null;
+      };
+      const depositId=String(result.deposit??'').trim();
+      const returnedAmount=parseProviderAmount(result.amount);
+      const balance=parseProviderAmount(result.balance);
+      const description=typeof result.description==='string'?result.description.trim():'';
+      const redirectUrl=typeof result.redirect_url==='string'?result.redirect_url.trim():'';
+      if(!/^[A-Za-z0-9._-]{1,128}$/.test(depositId)||!Number.isSafeInteger(returnedAmount)||returnedAmount!==normalizedAmount||
+        balance===null||balance<0||description.length>2000||
+        (redirectUrl&&redirectUrl.length>2048)){
+        const error=providerError('SPRINTPEDIA_INVALID_RESPONSE','Data deposit Sprintpedia tidak valid.');
+        error.providerResponseKeys=Object.keys(result).slice(0,12);
+        error.providerResponseShape={
+          deposit:typeof result.deposit,amount:typeof result.amount,balance:typeof result.balance,
+          description:typeof result.description,redirect_url:typeof result.redirect_url,
+          amountMatches:Number.isSafeInteger(returnedAmount)&&returnedAmount===normalizedAmount
+        };
+        throw error;
+      }
+      let safeRedirectUrl=null;
+      if(redirectUrl){
+        try{
+          const parsed=new URL(redirectUrl);
+          if(parsed.protocol!=='https:'||parsed.username||parsed.password)throw new Error('Invalid redirect URL');
+          safeRedirectUrl=parsed.toString();
+        }catch(error){
+          throw providerError('SPRINTPEDIA_INVALID_RESPONSE','URL pembayaran Sprintpedia tidak valid.',502,error);
+        }
+      }
+      return {
+        depositId,method:normalizedMethod,paymentMethod:selectedMethod.name,amount:returnedAmount,balance,
+        status:'PENDING',
+        description:description||'Instruksi pembayaran belum disertakan oleh API. Buka detail deposit di akun Sprintpedia untuk melanjutkan pembayaran.',
+        redirectUrl:safeRedirectUrl
+      };
     },
     async listServices(){
       const result=await post('services');

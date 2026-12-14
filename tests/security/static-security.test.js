@@ -129,11 +129,11 @@ test('distributed rate limiting fails closed when configured service is unavaila
 });
 
 
-test('owner Sprintpedia financial routes create sensitive rate limiters at router initialization',()=>{
+test('owner financial routes create sensitive rate limiters at router initialization',()=>{
   const routes=fs.readFileSync(path.join(root,'src/routes/index.js'),'utf8');
   const ownerRoutes=routes.slice(routes.indexOf('const ownerApi='),routes.indexOf('const providerRetailPriceSchema='));
   assert.doesNotMatch(ownerRoutes,/ownerApi\.post\([^;]*,sensitiveRateLimit,/s);
-  assert.equal((ownerRoutes.match(/ownerApi\.post\([^;]*sensitiveRateLimit\(\)/gs)||[]).length,6);
+  assert.equal((ownerRoutes.match(/ownerApi\.post\([^;]*sensitiveRateLimit\(\)/gs)||[]).length,10);
 });
 
 test('security card rules do not concatenate CSS margin declarations',()=>{

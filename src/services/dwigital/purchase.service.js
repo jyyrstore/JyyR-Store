@@ -4,6 +4,7 @@ const {createDwigitalClient}=require('./dwigital.service');
 const displayRepository=require('../../repositories/dwigital-display.repository');
 const repository=require('../../repositories/dwigital-orders.repository');
 const defaultRefundService=require('../refund.service');
+const {createDwigitalFinanceService}=require('./dwigital-finance.service');
 const {log}=require('../../config/logging');
 
 function purchaseError(code,message,status=400){
@@ -87,6 +88,7 @@ function createDwigitalPurchaseService(dependencies={}){
   const telegram=dependencies.telegram||require('../telegram/order-notification.service');
   const generateOrderNumber=
     dependencies.generateOrderNumber||defaultOrderNumber;
+  const dwigitalFinance=dependencies.financeService||createDwigitalFinanceService({env});
   const encryptionKey=String(env.ENCRYPTION_KEY||'');
 
   async function createOrder(input={}){
@@ -760,6 +762,10 @@ function createDwigitalPurchaseService(dependencies={}){
     };
   }
 
+  async function processDepositWebhook(event,{eventKey=null}={}){
+    return dwigitalFinance.processDepositWebhook(event,{eventKey});
+  }
+
   async function reconcilePending({limit=25}={}){
     const candidates=await orders.listForReconciliation({limit});
     const result={
@@ -906,6 +912,7 @@ function createDwigitalPurchaseService(dependencies={}){
     createOrder,
     fulfillOrder,
     processSupplierUpdate,
+    processDepositWebhook,
     reconcilePending,
     getOrderForUser
   });

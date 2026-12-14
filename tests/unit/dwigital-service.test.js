@@ -971,4 +971,69 @@ test('createOrder keeps 503 maintenance responses transient', async()=>{
   );
 });
 
+test('finance methods return validated data and use the documented routes',async()=>{
+  const requests=[];
+  const data=[
+    {balance:125000,environment:'production'},
+    {ref_id:'DEP-123',status:'pending',amount:50000},
+    {ref_id:'DEP-123',status:'paid',amount:50000}
+  ];
+  const client=makeClient({
+    fetchImpl:async(url,options)=>{
+      requests.push({url:String(url),options});
+      return jsonResponse({success:true,data:data[requests.length-1]});
+    }
+  });
+
+  assert.deepEqual(await client.getBalance(),data[0]);
+  assert.deepEqual(await client.createDeposit({amount:50000}),data[1]);
+  assert.deepEqual(await client.getDeposit('DEP-123'),data[2]);
+  assert.deepEqual(requests.map(({url,options})=>({
+    path:new URL(url).pathname,
+    method:options.method||'GET'
+  })),[
+    {path:'/api/v1/balance',method:'GET'},
+    {path:'/api/v1/deposits',method:'POST'},
+    {path:'/api/v1/deposits/DEP-123',method:'GET'}
+  ]);
+  assert.deepEqual(JSON.parse(requests[1].options.body),{amount:50000});
+  for(const {options} of requests){
+    assert.equal(
+      new Headers(options.headers).get('authorization'),
+      `Bearer ${API_KEY}`
+    );
+  }
+  assert.equal(JSON.stringify(data).includes(API_KEY),false);
+});
+
+test('finance methods reject malformed data and unsafe deposit references',async()=>{
+  const client=makeClient({
+    fetchImpl:async()=>jsonResponse({success:true,data:[]})
+  });
+
+  await assert.rejects(client.getBalance(),error=>
+    error.code==='DWIGITAL_INVALID_RESPONSE'
+  );
+  await assert.rejects(client.createDeposit({amount:10000}),error=>
+    error.code==='DWIGITAL_INVALID_RESPONSE'
+  );
+  await assert.rejects(client.getDeposit('../secret'),error=>
+    error.code==='INVALID_DWIGITAL_DEPOSIT_REFERENCE'
+  );
+});
+
+test('Dwigital API errors never echo authorization credentials from provider messages',async()=>{
+  const client=makeClient({
+    fetchImpl:async()=>jsonResponse({
+      success:false,
+      code:'invalid_key',
+      message:`Rejected token ${API_KEY}`
+    },401)
+  });
+  await assert.rejects(client.getBalance(),error=>{
+    assert.equal(error.message.includes(API_KEY),false);
+    return error.code==='DWIGITAL_API_ERROR';
+  });
+});
+
 // END JYYR DWIGITAL CATALOG SYNC TESTS
