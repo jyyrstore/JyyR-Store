@@ -2120,7 +2120,7 @@ async function processWebhook(rawBody,signature,payload,requestedProvider){
       const repo=require('../../repositories/sprintpedia-orders.repository');
       await repo.markPaymentVerified(result.orderId);
       const {createSprintpediaClient}=require('../sprintpedia/sprintpedia.service');
-      const {fulfillPaidSupplierOrder}=require('../sprintpedia/order.service');
+      const {fulfillPaidSupplierOrder}=require('../sprintpedia/fulfillment.service');
       const provider=createSprintpediaClient({
         secretKey:env.SPRINTPEDIA_SECRET_KEY,
         apiKey:env.SPRINTPEDIA_API_KEY,

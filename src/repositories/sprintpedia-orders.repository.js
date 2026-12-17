@@ -1,6 +1,7 @@
 const {query,withTransaction}=require('../config/database');
 const {decrypt}=require('../utils/crypto');
 const {loadEnv}=require('../config/env');
+const {validateOrderInput}=require('../domain/sprintpedia/order-validation');
 const wallet=require('./wallet.repository');
 const {notifySprintpediaFinancialEvent}=require('../services/sprintpedia/financial-notification.service');
 
@@ -240,7 +241,6 @@ async function claimSupplierSubmission(orderId){
     }catch{
       throw stateError('SPRINTPEDIA_ORDER_DATA_UNREADABLE','Data order SSM Panel tidak dapat dibaca.',503);
     }
-    const {validateOrderInput}=require('../services/sprintpedia/order.service');
     const parameters=validateOrderInput({
       service_id:row.service_id,provider_type:row.provider_type,
       minimum_quantity:row.minimum_quantity,maximum_quantity:row.maximum_quantity,

@@ -1,8 +1,10 @@
 const {providerError}=require('./sprintpedia.service');
+const {fulfillPaidSupplierOrder,verifySupplierBalance}=require('./fulfillment.service');
+const {validateOrderInput}=require('../../domain/sprintpedia/order-validation');
 const defaultRepository=require('../../repositories/sprintpedia-orders.repository');
 const defaultCatalogRepository=require('../../repositories/sprintpedia-catalog.repository');
 const {loadEnv}=require('../../config/env');
-const {toProviderBalanceUnits}=require('./provider-balance.service');
+
 const {getBuatQrisReadiness,BUATQRIS_MAXIMUM_AMOUNT,isValidBuatQrisAmount}=require('../../config/payment');
 const {encrypt,decrypt,randomId}=require('../../utils/crypto');
 
@@ -12,18 +14,6 @@ function orderError(code,message,status=400){
   error.status=status;
   error.expose=true;
   return error;
-}
-
-function cleanText(value,name,maxLength){
-  if(typeof value!=='string')throw orderError('SPRINTPEDIA_ORDER_INPUT_INVALID',`${name} wajib diisi.`);
-  const hasControlCharacter=Array.from(value).some(character=>{
-    const code=character.codePointAt(0);
-    return (code<32&&code!==9&&code!==10&&code!==13)||code===127;
-  });
-  if(value.length>maxLength||hasControlCharacter){
-    throw orderError('SPRINTPEDIA_ORDER_INPUT_INVALID',`${name} tidak valid.`);
-  }
-  return value;
 }
 
 const SPRINTPEDIA_MARKUP_PERCENT=50;
@@ -112,39 +102,6 @@ function getSprintpediaPriceQuote(service,quantity){
   }
   const quote=calculateOrderPrice(service,quantity);
   return quote;
-}
-
-function validateOrderInput(service,input={}){
-  if(!service||service.is_active===false||service.source_active===false||service.display_active===false){
-    throw orderError('SPRINTPEDIA_SERVICE_UNAVAILABLE','Layanan Sprintpedia tidak tersedia.',409);
-  }
-  const serviceId=String(service.service_id||service.serviceId||'');
-  if(!/^\d+$/.test(serviceId))throw orderError('SPRINTPEDIA_SERVICE_ID_INVALID','ID layanan Sprintpedia tidak valid.');
-  const type=String(service.provider_type||service.type||'');
-  if(!['primary','custom_comments'].includes(type)){
-    throw orderError('SPRINTPEDIA_SERVICE_TYPE_UNSUPPORTED','Tipe layanan Sprintpedia belum didukung.',409);
-  }
-  const target=cleanText(String(input.target??''),'Target',2048);
-  if(!target.trim())throw orderError('SPRINTPEDIA_TARGET_REQUIRED','Target wajib diisi.');
-  const quantity=Number(input.quantity);
-  const minimum=Number(service.minimum_quantity??service.min);
-  const maximum=Number(service.maximum_quantity??service.max);
-  if(!Number.isSafeInteger(quantity)||!Number.isSafeInteger(minimum)||!Number.isSafeInteger(maximum)||
-    minimum<1||maximum<minimum||quantity<minimum||quantity>maximum){
-    throw orderError('SPRINTPEDIA_QUANTITY_INVALID',`Quantity harus berupa bilangan bulat antara ${minimum} dan ${maximum}.`);
-  }
-  const params={service:serviceId,target,quantity};
-  if(type==='custom_comments'){
-    const comments=cleanText(String(input.customComments??''),'Daftar komentar',20000);
-    if(!comments.trim()||!comments.split(/\r?\n/).some(line=>line.trim())){
-      throw orderError('SPRINTPEDIA_COMMENTS_REQUIRED','Daftar komentar wajib diisi.');
-    }
-    params.custom_comments=comments;
-  }
-  if(input.customLink!==undefined&&input.customLink!==null&&String(input.customLink)!==''){
-    params.custom_link=cleanText(String(input.customLink),'Custom link',2048);
-  }
-  return params;
 }
 
 function getSprintpediaCheckoutReadiness(env={},gatewayReadiness=getBuatQrisReadiness(env,{paymentMode:'LIVE'})){
@@ -333,113 +290,6 @@ function createSprintpediaPurchaseService(dependencies={}){
   return Object.freeze({createOrder});
 }
 
-async function fulfillPaidSupplierOrder({orderId,repository,provider}={}){
-  if(!orderId||typeof repository?.claimSupplierSubmission!=='function'||
-    typeof repository?.markSupplierSubmitted!=='function'||
-    typeof repository?.markSubmissionUnknown!=='function'||
-    typeof repository?.markSubmissionRejected!=='function'||
-    typeof provider?.createOrder!=='function'){
-    throw new TypeError('Repository order, provider, dan order ID wajib tersedia.');
-  }
-  if(provider.orderSubmissionEnabled!==true){
-    throw providerError('SPRINTPEDIA_ORDER_SUBMISSION_DISABLED','Pengiriman order Sprintpedia sedang dinonaktifkan.',503);
-  }
-  const leaseToken=typeof repository.acquireSupplierProcessorLock==='function'
-    ?await repository.acquireSupplierProcessorLock({leaseSeconds:120})
-    :null;
-  if(typeof repository.acquireSupplierProcessorLock==='function'&&!leaseToken){
-    return {submitted:false,state:'processor_locked'};
-  }
-  try{
-    const claim=await repository.claimSupplierSubmission(orderId);
-    if(!claim?.claimed)return {submitted:false,state:claim?.state||'not_claimed'};
-    let observedBalance;
-    try{
-      observedBalance=await verifySupplierBalance(provider,claim.supplierCostRequired);
-      if(typeof repository.reserveSupplierCapital==='function'){
-        const reservation=await repository.reserveSupplierCapital({orderId,requiredAmount:claim.supplierCostRequired,observedBalance});
-        if(!reservation?.reserved){
-          await repository.markSupplierPendingBalance({orderId,errorCode:'SPRINTPEDIA_INTERNAL_CAPITAL_RESERVED',confirmedShortage:true});
-          return {submitted:false,state:'pending_balance',available:reservation?.available};
-        }
-        observedBalance=await verifySupplierBalance(provider,claim.supplierCostRequired);
-        if(typeof repository.supplierReservationsCoveredByBalance==='function'&&
-          !(await repository.supplierReservationsCoveredByBalance({observedBalance}))){
-          await repository.markSupplierPendingBalance({orderId,errorCode:'SPRINTPEDIA_EXTERNAL_BALANCE_MISMATCH',confirmedShortage:true});
-          return {submitted:false,state:'pending_balance'};
-        }
-      }
-    }catch(error){
-      if(typeof repository.markSupplierPendingBalance==='function'){
-        const insufficient=error?.code==='SPRINTPEDIA_PROVIDER_BALANCE_INSUFFICIENT';
-        const code=insufficient?error.code:'SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED';
-        await repository.markSupplierPendingBalance({orderId,errorCode:code,confirmedShortage:insufficient});
-        return {submitted:false,state:'pending_balance'};
-      }
-      await repository.markSubmissionUnknown({orderId,errorCode:'SPRINTPEDIA_CAPITAL_RESERVATION_UNAVAILABLE'});
-      throw error;
-    }
-    let result;
-    try{
-      result=await provider.createOrder(claim.parameters);
-    }catch(error){
-      if(error?.submissionUnknown===true||['SPRINTPEDIA_TIMEOUT','SPRINTPEDIA_NETWORK_ERROR','SPRINTPEDIA_INVALID_RESPONSE'].includes(error?.code)){
-        await repository.markSubmissionUnknown({orderId,errorCode:error.code||'SPRINTPEDIA_RESULT_UNKNOWN'});
-        return {submitted:false,state:'unknown'};
-      }
-      let balanceAfterRejection=null;
-      try{
-        const profile=await provider.getProfile();
-        balanceAfterRejection=toProviderBalanceUnits(profile?.balance);
-      }catch{
-        // Without a post-rejection balance snapshot, the submission stays unknown.
-      }
-      if(balanceAfterRejection!==observedBalance){
-        await repository.markSubmissionUnknown({orderId,errorCode:'SPRINTPEDIA_REJECTION_BALANCE_UNVERIFIED'});
-        return {submitted:false,state:'unknown'};
-      }
-      await repository.markSubmissionRejected({orderId,errorCode:error?.code||'SPRINTPEDIA_ORDER_REJECTED',verifiedBalanceAfter:balanceAfterRejection});
-      throw error;
-    }
-    let observedBalanceAfter=null;
-    try{
-      observedBalanceAfter=await provider.getProfile().then(profile=>
-        toProviderBalanceUnits(profile?.balance)
-      ).catch(()=>null);
-      await repository.markSupplierSubmitted({
-        orderId,supplierOrderId:result.supplierOrderId,supplierChargeRaw:result.supplierChargeRaw,
-        observedBalanceAfter:observedBalanceAfter??null
-      });
-      return {submitted:true,state:'submitted',supplierOrderId:result.supplierOrderId};
-    }catch{
-      await repository.markSubmissionUnknown({orderId,errorCode:'SPRINTPEDIA_RESULT_PERSISTENCE_UNKNOWN',
-        supplierOrderId:result.supplierOrderId,observedBalanceAfter});
-      return {submitted:false,state:'unknown'};
-    }
-  }finally{
-    if(leaseToken)await repository.releaseSupplierProcessorLock(leaseToken).catch(()=>{});
-  }
-}
-
-async function verifySupplierBalance(provider,requiredAmount){
-  if(!Number.isSafeInteger(requiredAmount)||requiredAmount<0||
-    typeof provider?.getProfile!=='function'){
-    throw providerError('SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED','Saldo deposit Sprintpedia tidak dapat diverifikasi.',503);
-  }
-  let profile;
-  try{profile=await provider.getProfile();}
-  catch{
-    throw providerError('SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED','Saldo deposit Sprintpedia tidak dapat diverifikasi.',503);
-  }
-  const availableBalance=toProviderBalanceUnits(profile?.balance);
-  if(availableBalance===null){
-    throw providerError('SPRINTPEDIA_PROVIDER_BALANCE_UNVERIFIED','Saldo deposit Sprintpedia tidak dapat diverifikasi.',503);
-  }
-  if(availableBalance<requiredAmount){
-    throw providerError('SPRINTPEDIA_PROVIDER_BALANCE_INSUFFICIENT','Saldo deposit Sprintpedia tidak mencukupi untuk pesanan ini.',409);
-  }
-  return availableBalance;
-}
 
 async function reconcilePaidPendingBalanceOrders({repository,provider,now=Date.now(),limit=25}={}){
   if(typeof repository?.listPaidOrdersPendingBalance!=='function'||
